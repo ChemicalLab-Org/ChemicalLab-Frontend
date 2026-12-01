@@ -3,13 +3,16 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { SidebarComponent } from '../../shared/components/sidebar/sidebar.component';
 import { PLATFORM_NAV_ITEMS } from '../../shared/components/sidebar/platform-nav';
 import { AuthService } from '../../core/services/auth.service';
 import { buildInitials } from '../../shared/utils/display-format.util';
-import { PLATFORM_API, SCHOOL_API, School } from './platform-school.component';
+import { ACCESS_WARNINGS, ADMINISTRATIVE_LABELS, AdministrativeStatus, CommercialTerm, PLATFORM_API, TERM_LABELS } from './platform.models';
+import { CourtesySchool, CourtesySchoolPickerComponent } from './courtesy-school-picker.component';
+import { PlatformCredentialDelivery } from './platform-credential-delivery';
+import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
 
 type Status = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'WITHDRAWN';
 type Action = 'GRANT' | 'EXTEND' | 'WITHDRAW';
@@ -20,7 +23,12 @@ interface Courtesy {
 interface History { action: Action; startsAt: string; endsAt: string; reason: string; recordedAt: string }
 interface User {
   id: number; school: string; name: string; username: string; roles: string;
-  account_active: boolean; membership_active: boolean;
+  account_active: boolean; membership_active: boolean; can_recover: boolean;
+}
+
+interface CourtesyResult {
+  current: Courtesy;
+  access: { name: string; administrativeStatus: AdministrativeStatus; term: CommercialTerm };
 }
 
 const LIMA = 'America/Lima';
@@ -29,7 +37,9 @@ const MINUTES = 60_000;
 
 @Component({
   selector: 'app-platform-tools',
-  imports: [DatePipe, FormsModule, SidebarComponent],
+  imports: [DatePipe, FormsModule, RouterLink, SidebarComponent, CourtesySchoolPickerComponent,
+    PlatformDeliveryComponent, PlatformRecoveryFormComponent],
+  providers: [PlatformCredentialDelivery],
   templateUrl: './platform-tools.html',
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
 })
@@ -39,6 +49,7 @@ export class PlatformToolsComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly auth = inject(AuthService);
+  readonly delivery = inject(PlatformCredentialDelivery);
 
   readonly nav = PLATFORM_NAV_ITEMS;
   readonly userName = computed(() => this.auth.currentUser()?.username ?? '');
@@ -49,12 +60,16 @@ export class PlatformToolsComponent implements OnInit {
   readonly next = signal<number | null>(null);
   readonly detail = signal<Courtesy | null>(null);
   readonly history = signal<History[]>([]);
-  readonly schoolOptions = signal<School[]>([]);
-  readonly nextSchool = signal<number | null>(null);
+  readonly school = signal<CourtesySchool | null>(null);
+  readonly savedCourtesy = signal<CourtesyResult | null>(null);
+  readonly userRecovery = signal<User | null>(null);
+  readonly usersLoaded = signal(false);
+  readonly administrativeLabels = ADMINISTRATIVE_LABELS;
+  readonly terms = TERM_LABELS;
+  readonly accessWarnings = ACCESS_WARNINGS;
   readonly action = signal<Action | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
-  readonly notice = signal('');
   readonly actions = { GRANT: 'Concedida', EXTEND: 'Ampliada', WITHDRAW: 'Retirada' };
   readonly statuses: Record<Status, string> = { ACTIVE: 'Activa', SCHEDULED: 'Programada', EXPIRED: 'Vencida', WITHDRAWN: 'Retirada' };
   readonly filterOptions: Status[] = ['ACTIVE', 'SCHEDULED', 'EXPIRED', 'WITHDRAWN'];
@@ -62,22 +77,25 @@ export class PlatformToolsComponent implements OnInit {
   search = this.route.snapshot.queryParamMap.get('colegio') ?? '';
   schoolFilter = '';
   statusFilter = '';
-  schoolSearch = '';
-  school: number | null = null;
   starts = '';
   ends = '';
   reason = '';
   private filters = new HttpParams();
-  private schoolQuery = '';
   private pending: { fingerprint: string; id: string } | null = null;
 
   ngOnInit(): void {
-    if (!this.usersModule) this.find();
+    if (this.usersModule) this.delivery.restore();
+    this.find();
   }
 
   find(): void {
     this.filters = new HttpParams().set('search', this.search.trim());
-    if (this.usersModule) this.filters = this.filters.set('school', this.schoolFilter.trim());
+    if (this.usersModule) {
+      this.usersLoaded.set(false);
+      this.users.set([]);
+      this.next.set(null);
+      this.filters = this.filters.set('school', this.schoolFilter.trim());
+    }
     else if (this.statusFilter) this.filters = this.filters.set('status', this.statusFilter);
     this.load();
   }
@@ -86,6 +104,7 @@ export class PlatformToolsComponent implements OnInit {
     if (this.usersModule) {
       const params = cursor ? this.filters.set('after', cursor) : this.filters;
       this.run(this.http.get<{ items: User[]; nextAfter: number | null }>(PLATFORM_API + '/users/v1', { params }), page => {
+        this.usersLoaded.set(true);
         this.users.update(rows => cursor ? [...rows, ...page.items] : page.items);
         this.next.set(page.nextAfter);
       });
@@ -108,21 +127,19 @@ export class PlatformToolsComponent implements OnInit {
   close(): void {
     this.detail.set(null);
     this.action.set(null);
-    this.notice.set('');
+    this.savedCourtesy.set(null);
     this.load();
   }
 
   prepare(action: Action): void {
     this.action.set(action);
-    this.notice.set('');
+    this.savedCourtesy.set(null);
     this.error.set('');
     this.reason = '';
     if (action === 'GRANT') {
       this.starts = this.limaTime(new Date());
       this.resetEnd();
-      this.school = null;
-      this.schoolSearch = '';
-      this.findSchools();
+      this.school.set(null);
     } else {
       this.ends = this.limaTime(new Date(this.detail()!.endsAt));
     }
@@ -136,20 +153,15 @@ export class PlatformToolsComponent implements OnInit {
     this.ends = nextMonth + this.starts.slice(10);
   }
 
-  findSchools(after = 0): void {
-    if (!after) this.schoolQuery = this.schoolSearch.trim();
-    this.run(this.http.get<{ items: School[]; nextAfter: number | null }>(SCHOOL_API,
-      { params: { search: this.schoolQuery, after, verified: true } }), page => {
-      this.schoolOptions.update(rows => after ? [...rows, ...page.items] : page.items);
-      this.nextSchool.set(page.nextAfter);
-    });
+  recoveryEndpoint(user: User): string {
+    return PLATFORM_API + '/users/v1/' + user.id + '/recovery';
   }
 
   save(): void {
     const action = this.action();
     if (!action) return;
     const detail = this.detail();
-    const school = action === 'GRANT' ? this.school : detail?.institutionId;
+    const school = action === 'GRANT' ? this.school()?.id : detail?.institutionId;
     if (!school) return;
     const payload = {
       action, grantId: action === 'GRANT' ? null : detail?.grantId,
@@ -159,14 +171,12 @@ export class PlatformToolsComponent implements OnInit {
     };
     const fingerprint = JSON.stringify([school, payload]);
     if (this.pending?.fingerprint !== fingerprint) this.pending = { fingerprint, id: crypto.randomUUID() };
-    this.run(this.http.post<History & { id: number; grantId: string }>(this.courtesyUrl(school),
+    this.run(this.http.post<CourtesyResult>(PLATFORM_API + '/courtesies/v1/' + school,
       { ...payload, operationId: this.pending.id }), saved => {
       this.pending = null;
       this.action.set(null);
-      this.notice.set('Cortesía registrada.');
-      if (detail) {
-        this.open({ ...detail, ...saved, status: action === 'WITHDRAW' ? 'WITHDRAWN' : detail.status });
-      } else this.load();
+      this.savedCourtesy.set(saved);
+      this.open(saved.current);
     });
   }
 

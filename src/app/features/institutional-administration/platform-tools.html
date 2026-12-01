@@ -9,8 +9,21 @@
       }
     </header>
     @if (error()) { <p class="feedback feedback--error" role="alert">{{ error() }}</p> }
-    @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
+    @if (savedCourtesy(); as saved) {
+      <div class="feedback" role="status">
+        <p><strong>Cortesía {{ statuses[saved.current.status].toLowerCase() }} en {{ saved.access.name }}.</strong></p>
+        <p>Estado administrativo · {{ administrativeLabels[saved.access.administrativeStatus] }}.
+          Vigencia comercial actual · {{ terms[saved.access.term] }}.</p>
+        @if (accessWarnings[saved.access.administrativeStatus]; as warning) { <p>{{ warning }}</p> }
+        <a routerLink="/administracion-institucional" [queryParams]="{ ficha: saved.current.institutionId }">Abrir ficha del colegio</a>
+      </div>
+    }
     @if (usersModule) {
+      <app-platform-delivery (recovered)="userRecovery.set(null)" />
+      @if (userRecovery(); as user) {
+        <app-platform-recovery-form [endpoint]="recoveryEndpoint(user)" [account]="user.name + ' · ' + user.username + ' · ' + user.school"
+          (cancelled)="userRecovery.set(null)" (recovered)="userRecovery.set(null)" />
+      }
       <form class="filters" (ngSubmit)="find()">
         <label>Usuario o nombre <input name="search" [(ngModel)]="search" maxlength="120" /></label>
         <label>Colegio <input name="school" [(ngModel)]="schoolFilter" maxlength="120" /></label>
@@ -18,13 +31,19 @@
       </form>
       <div class="sheet table-area">
         <table>
-          <thead><tr><th>Usuario</th><th>Colegio</th><th>Roles efectivos</th><th>Cuenta</th><th>Pertenencia</th></tr></thead>
+          <thead><tr><th>Usuario</th><th>Colegio</th><th>Roles efectivos</th><th>Cuenta</th><th>Pertenencia</th><th>Acciones</th></tr></thead>
           <tbody>
             @for (user of users(); track user.id) {
               <tr><th scope="row">{{ user.name }} <span class="muted">· {{ user.username }}</span></th><td>{{ user.school }}</td>
                 <td>{{ roles(user.roles) }}</td><td>{{ user.account_active ? 'Activa' : 'Inactiva' }}</td>
-                <td>{{ user.membership_active ? 'Vigente' : 'Inactiva' }}</td></tr>
-            } @empty { @if (!loading()) { <tr><td colspan="5">Consulta por usuario o colegio para ver resultados.</td></tr> } }
+                <td>{{ user.membership_active ? 'Vigente' : 'Inactiva' }}</td>
+                <td>
+                  @if (user.can_recover) {
+                    <button class="control" type="button" [disabled]="loading() || delivery.blocked()"
+                      (click)="userRecovery.set(user)">Restablecer acceso</button>
+                  } @else { <span aria-label="Restablecimiento no disponible">—</span> }
+                </td></tr>
+            } @empty { @if (!loading() && usersLoaded()) { <tr><td colspan="6">No se encontraron usuarios.</td></tr> } }
           </tbody>
         </table>
       </div>
@@ -82,14 +101,12 @@
       <form class="sheet fields" #entry="ngForm" (ngSubmit)="save()">
         <h2>{{ current === 'GRANT' ? 'Nueva cortesía' : current === 'EXTEND' ? 'Ampliar cortesía' : 'Retirar cortesía' }}</h2>
         @if (current === 'GRANT') {
-          <div class="filters">
-            <label>Buscar colegio <input name="schoolSearch" [(ngModel)]="schoolSearch" maxlength="120" /></label>
-            <button type="button" class="control" (click)="findSchools()" [disabled]="loading()">Buscar</button>
-          </div>
-          <label>Colegio verificado <select name="school" [(ngModel)]="school" required><option [ngValue]="null">Selecciona un colegio</option>
-            @for (option of schoolOptions(); track option.id) { <option [ngValue]="option.id">{{ option.name }}</option> }
-          </select></label>
-          @if (nextSchool(); as cursor) { <button type="button" class="control" (click)="findSchools(cursor)" [disabled]="loading()">Más colegios</button> }
+          <app-courtesy-school-picker (changed)="school.set($event)" />
+          @if (school(); as target) {
+            @if (accessWarnings[target.administrativeStatus]; as warning) {
+              <p role="status"><strong>{{ administrativeLabels[target.administrativeStatus] }}.</strong> {{ warning }}</p>
+            }
+          }
           <label>Inicio (hora de Lima) <input type="datetime-local" name="starts" [(ngModel)]="starts" (ngModelChange)="resetEnd()" required /></label>
         }
         @if (current !== 'WITHDRAW') {
@@ -97,7 +114,7 @@
         } @else { <p>La retirada tiene efecto inmediato sobre esta cortesía.</p> }
         <label>Motivo <textarea name="reason" [(ngModel)]="reason" maxlength="500" required></textarea></label>
         <div class="actions">
-          <button type="submit" class="control primary" [disabled]="entry.invalid || !reason.trim() || loading()">Confirmar</button>
+          <button type="submit" class="control primary" [disabled]="entry.invalid || !reason.trim() || loading() || (current === 'GRANT' && !school())">Confirmar</button>
           <button type="button" class="control" (click)="action.set(null)" [disabled]="loading()">Cancelar</button>
         </div>
       </form>

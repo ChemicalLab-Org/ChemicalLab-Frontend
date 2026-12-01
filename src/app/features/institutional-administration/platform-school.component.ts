@@ -3,10 +3,11 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { environment } from '../../../environments/environment';
-import { AuthService } from '../../core/services/auth.service';
+import { AdministrativeStatus, ADMINISTRATIVE_LABELS, CommercialTerm, PLATFORM_API, SCHOOL_API, TERM_LABELS } from './platform.models';
+import { IssuedCredential, PlatformCredentialDelivery } from './platform-credential-delivery';
+import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
 
 export interface School {
   id: number;
@@ -16,35 +17,35 @@ export interface School {
   has_principal: boolean;
   representation_verified: boolean;
   contract_accepted: boolean;
-  term: 'TRIAL' | 'PAID' | 'COURTESY' | 'NONE';
+  administrative_status: AdministrativeStatus;
+  term: CommercialTerm;
+  courtesy_until: string | null;
+  next_courtesy_start: string | null;
   trial_start: string | null;
   trial_end: string | null;
 }
 interface Administrator { membershipId: number; name: string; username: string; principal: boolean }
 interface SchoolDocument { id: string; filename: string; createdAt: string; size: number }
 interface Detail { school: School; administrators: Administrator[]; teachers: number; students: number; documents: SchoolDocument[] }
-interface Issued { institutionId: number; username: string; temporaryPassword: string }
-interface Delivery { operationId: string; recovery: boolean }
 type SchoolAction = 'verify' | 'designate' | 'recover' | 'state' | 'rename' | 'upload';
 
-export const PLATFORM_API = environment.apiUrl + '/platform';
-export const SCHOOL_API = PLATFORM_API + '/schools/v1';
-export const TERM_LABELS: Record<School['term'], string> = {
-  TRIAL: 'Prueba inicial', PAID: 'Período pagado', COURTESY: 'Cortesía', NONE: 'Sin vigencia',
-};
 export const VERIFICATION_LABEL = 'He verificado la solicitud del colegio y la facultad de la persona designada para representarlo.';
 
 @Component({
   selector: 'app-platform-school',
-  imports: [DatePipe, FormsModule, RouterLink],
+  imports: [DatePipe, FormsModule, RouterLink, PlatformDeliveryComponent, PlatformRecoveryFormComponent],
+  providers: [PlatformCredentialDelivery],
   templateUrl: './platform-school.html',
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
 })
 export class PlatformSchoolComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly auth = inject(AuthService);
-  private readonly deliveryKey = 'chemicallab.school.delivery.' + this.auth.currentUser()?.userId;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  readonly delivery = inject(PlatformCredentialDelivery);
+  readonly platformApi = PLATFORM_API;
+  readonly administrativeLabels = ADMINISTRATIVE_LABELS;
 
   readonly terms = TERM_LABELS;
   readonly verificationLabel = VERIFICATION_LABEL;
@@ -53,8 +54,6 @@ export class PlatformSchoolComponent implements OnInit {
   readonly detail = signal<Detail | null>(null);
   readonly creating = signal(false);
   readonly action = signal<SchoolAction | null>(null);
-  readonly issued = signal<Issued | null>(null);
-  readonly pendingDelivery = signal<Delivery | null>(this.readDelivery());
   readonly busy = signal(false);
   readonly error = signal('');
   readonly notice = signal('');
@@ -65,13 +64,17 @@ export class PlatformSchoolComponent implements OnInit {
   email = '';
   confirmed = false;
   expiry = '';
-  reason = '';
   selected: number | null = null;
   file: File | null = null;
   private query = '';
   private pending: { fingerprint: string; operationId: string } | null = null;
 
-  ngOnInit(): void { this.load(); }
+  ngOnInit(): void {
+    this.delivery.restore();
+    const school = Number(this.route.snapshot.queryParamMap.get('ficha'));
+    if (Number.isSafeInteger(school) && school > 0) this.open(school);
+    else this.load();
+  }
 
   find(): void {
     this.query = this.search.trim();
@@ -94,6 +97,10 @@ export class PlatformSchoolComponent implements OnInit {
   }
 
   back(): void {
+    if (this.route.snapshot.queryParamMap.has('ficha')) {
+      void this.router.navigate([], { relativeTo: this.route, queryParams: { ficha: null },
+        queryParamsHandling: 'merge', replaceUrl: true });
+    }
     this.detail.set(null);
     this.creating.set(false);
     this.action.set(null);
@@ -113,11 +120,8 @@ export class PlatformSchoolComponent implements OnInit {
     const body = new FormData();
     body.append('command', new Blob([JSON.stringify({ ...values, operationId })], { type: 'application/json' }));
     if (this.file) body.append('attachment', this.file);
-    this.remember({ operationId, recovery: false });
-    this.run(this.http.post<Issued>(SCHOOL_API, body), result => {
-      this.creating.set(false);
-      this.showIssued(result);
-    });
+    this.delivery.issue({ operationId, recovery: false }, this.http.post<IssuedCredential>(SCHOOL_API, body),
+      result => this.showIssued(result));
   }
 
   showAction(action: SchoolAction): void {
@@ -153,16 +157,6 @@ export class PlatformSchoolComponent implements OnInit {
           school.id, 'Verificación registrada.');
         break;
       }
-      case 'recover': {
-        const payload = { confirmed: this.confirmed, reason: this.reason.trim() };
-        const operationId = this.operation(action + ':' + school.id, payload);
-        this.remember({ operationId, recovery: true });
-        this.run(this.http.post<Issued>(path + '/principal/recovery', { ...payload, operationId }), result => {
-          this.action.set(null);
-          this.showIssued(result);
-        });
-        break;
-      }
       case 'upload': {
         if (!this.file) return;
         const body = new FormData();
@@ -192,32 +186,10 @@ export class PlatformSchoolComponent implements OnInit {
     });
   }
 
-  deliver(): void {
-    const receipt = this.pendingDelivery();
-    if (receipt) this.run(this.http.post<Issued>(SCHOOL_API + '/credential-delivery', receipt), result => this.showIssued(result));
-  }
-
-  dismissIssued(): void {
-    this.issued.set(null);
-    this.pendingDelivery.set(null);
-    try { sessionStorage.removeItem(this.deliveryKey); } catch { /* Storage may be unavailable. */ }
-  }
-
-  private remember(receipt: Delivery): void {
-    this.pendingDelivery.set(receipt);
-    try { sessionStorage.setItem(this.deliveryKey, JSON.stringify(receipt)); } catch { /* A retry is still possible in this view. */ }
-  }
-
-  private readDelivery(): Delivery | null {
-    try {
-      const raw = sessionStorage.getItem(this.deliveryKey);
-      return raw ? JSON.parse(raw) as Delivery : null;
-    } catch { return null; }
-  }
-
-  private showIssued(result: Issued): void {
+  showIssued(result: IssuedCredential): void {
     this.pending = null;
-    this.issued.set(result);
+    this.action.set(null);
+    this.creating.set(false);
     this.open(result.institutionId);
   }
 
@@ -243,7 +215,6 @@ export class PlatformSchoolComponent implements OnInit {
     this.email = '';
     this.confirmed = false;
     this.expiry = '';
-    this.reason = '';
     this.file = null;
     this.selected = null;
     this.notice.set('');

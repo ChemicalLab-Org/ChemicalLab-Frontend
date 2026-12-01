@@ -1,20 +1,7 @@
 <section class="management">
   @if (error()) { <p class="feedback feedback--error" role="alert">{{ error() }}</p> }
   @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
-  @if (issued(); as credential) {
-    <div class="feedback" aria-label="Entrega protegida de credenciales">
-      <h2>Credenciales temporales</h2>
-      <p>Entrega estas credenciales solo al administrador principal. Deberá cambiar la contraseña al ingresar.</p>
-      <dl><dt>Usuario</dt><dd>{{ credential.username }}</dd><dt>Contraseña temporal</dt><dd><code>{{ credential.temporaryPassword }}</code></dd></dl>
-      <button type="button" class="control" (click)="dismissIssued()">Ocultar credenciales</button>
-    </div>
-  } @else if (pendingDelivery()) {
-    <div class="feedback">
-      <p>Si se interrumpió la entrega, consulta la última emisión de esta pestaña.</p>
-      <button type="button" class="control" (click)="deliver()" [disabled]="busy()">Consultar emisión</button>
-      <button type="button" class="control" (click)="dismissIssued()">Descartar aviso</button>
-    </div>
-  }
+  <app-platform-delivery (recovered)="showIssued($event)" />
 
   @if (creating()) {
     <header class="heading"><h2>Crear colegio</h2><button class="control" (click)="back()" [disabled]="busy()">Volver a colegios</button></header>
@@ -38,7 +25,7 @@
         <legend>Documento de respaldo (opcional)</legend>
         <label>PDF privado (hasta 10 MB)<input type="file" accept="application/pdf,.pdf" (change)="selectFile($event)" /></label>
       </fieldset>
-      <div class="actions"><button class="control primary" type="submit" [disabled]="registration.invalid || !name.trim() || !displayName.trim() || busy()">Crear colegio y administrador</button></div>
+      <div class="actions"><button class="control primary" type="submit" [disabled]="registration.invalid || !name.trim() || !displayName.trim() || busy() || delivery.blocked()">Crear colegio y administrador</button></div>
     </form>
   } @else if (detail(); as info) {
     <header class="heading">
@@ -52,9 +39,15 @@
       <dl class="sheet facts">
         <dt>Verificación</dt><dd>{{ info.school.verified ? 'Completada' : 'Pendiente' }}</dd>
         <dt>Representación del principal</dt><dd>{{ info.school.representation_verified ? 'Verificada' : 'Pendiente' }}</dd>
-        <dt>Habilitación</dt><dd>{{ info.school.active ? 'Habilitado' : info.school.trial_start ? 'Suspendido' : 'Sin habilitar' }}</dd>
+        <dt>Habilitación</dt><dd>{{ administrativeLabels[info.school.administrative_status] }}</dd>
         <dt>Contrato</dt><dd>{{ info.school.contract_accepted ? 'Aceptado' : 'Pendiente' }}</dd>
         <dt>Vigencia comercial</dt><dd>{{ terms[info.school.term] }} · <a routerLink="/plataforma/cortesias" [queryParams]="{ colegio: info.school.name }">Ver cortesías</a></dd>
+        @if (info.school.courtesy_until) {
+          <dt>Cortesía activa hasta</dt><dd>{{ info.school.courtesy_until | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+        }
+        @if (info.school.next_courtesy_start) {
+          <dt>Próxima cortesía</dt><dd>{{ info.school.next_courtesy_start | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+        }
         @if (info.school.trial_start) {
           <dt>Prueba inicial</dt><dd>{{ info.school.trial_start | date:'dd/MM/yyyy':'-0500' }}–{{ info.school.trial_end | date:'dd/MM/yyyy':'-0500' }}</dd>
         }
@@ -73,15 +66,16 @@
           @if (info.administrators.length && (!info.school.has_principal || info.administrators.length > 1)) {
             <button class="control" (click)="showAction('designate')" [disabled]="busy()">{{ info.school.has_principal ? 'Sustituir al principal' : 'Designar administrador principal' }}</button>
           }
-          @if (info.school.has_principal) {
-            <button class="control" (click)="showAction('recover')" [disabled]="busy()">Recuperar acceso del principal</button>
+          @for (administrator of info.administrators; track administrator.membershipId) {
+            @if (administrator.principal) {
+              <button class="control" (click)="showAction('recover')" [disabled]="busy() || delivery.blocked()">Recuperar acceso del principal</button>
+            }
           }
         </div>
       </section>
     </div>
     <div class="actions school-actions">
       <button type="button" class="control" (click)="showAction('rename')" [disabled]="busy()">Editar datos</button>
-      <a class="control" routerLink="/administracion-institucional/autorizaciones" [queryParams]="{ colegio: info.school.id }">Autorizaciones escolares</a>
       @if (info.school.has_principal && !info.school.representation_verified) {
         <button type="button" class="control" (click)="showAction('verify')" [disabled]="busy()">Completar verificación</button>
       }
@@ -90,7 +84,15 @@
         {{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}
       </button>
     </div>
-    @if (action(); as current) {
+    @if (action() === 'recover') {
+      @for (administrator of info.administrators; track administrator.membershipId) {
+        @if (administrator.principal) {
+          <app-platform-recovery-form [endpoint]="platformApi + '/users/v1/' + administrator.membershipId + '/recovery'"
+            [account]="administrator.name + ' · ' + administrator.username"
+            (cancelled)="cancel()" (recovered)="showIssued($event)" />
+        }
+      }
+    } @else if (action(); as current) {
       <form #edit="ngForm" class="sheet fields" (ngSubmit)="update()">
         @switch (current) {
           @case ('rename') { <h3>Editar colegio</h3><label>Nombre <input name="name" [(ngModel)]="name" required maxlength="200" /></label> }
@@ -110,12 +112,6 @@
             </select></label>
             <p>Después de designarla, completa la verificación de su representación.</p>
           }
-          @case ('recover') {
-            <h3>Recuperar acceso del administrador principal</h3>
-            <label>Motivo <textarea name="reason" [(ngModel)]="reason" required maxlength="500"></textarea></label>
-            <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />He verificado la solicitud de recuperación.</label>
-            <p>Se cerrarán las sesiones de esta cuenta y se emitirá una contraseña temporal.</p>
-          }
           @case ('state') {
             <h3>{{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}</h3>
             <p>{{ info.school.active ? 'Se suspenderá el acceso institucional y se conservará su historial.' : 'Se habilitará el acceso institucional. Si corresponde, comenzará la prueba inicial.' }}</p>
@@ -126,7 +122,7 @@
           }
         }
         <div class="actions">
-          <button type="submit" class="control primary" [disabled]="busy() || edit.invalid || ((current === 'verify' || current === 'recover') && !confirmed) || (current === 'upload' && !file)">Confirmar</button>
+          <button type="submit" class="control primary" [disabled]="busy() || edit.invalid || (current === 'verify' && !confirmed) || (current === 'upload' && !file)">Confirmar</button>
           <button type="button" class="control" (click)="cancel()" [disabled]="busy()">Cancelar</button>
         </div>
       </form>
@@ -155,7 +151,7 @@
             <tr>
               <th scope="row"><button class="text-control" (click)="open(school.id)" [disabled]="busy()">{{ school.name }}</button></th>
               <td>{{ school.verified ? 'Completada' : 'Pendiente' }}</td>
-              <td>{{ school.active ? 'Habilitado' : school.trial_start ? 'Suspendido' : 'Sin habilitar' }}</td>
+              <td>{{ administrativeLabels[school.administrative_status] }}</td>
               <td>{{ school.contract_accepted ? 'Aceptado' : 'Pendiente' }}</td>
               <td><span class="pill">{{ terms[school.term] }}</span></td>
             </tr>

@@ -73,3 +73,16 @@ dt, .muted { color: var(--color-neutral-600); }
   .layout { flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
   .layout .main { width: 100%; padding: 1rem; min-width: 0; overflow: visible; }
 }
+
+.school-picker { position: relative; }
+.school-picker input { width: 100%; }
+.school-picker__popup {
+  background: var(--color-neutral-0);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-md);
+  margin-top: .25rem;
+}
+.school-picker__popup ul { list-style: none; padding: 0; margin: 0; max-height: 18rem; overflow: auto; }
+.school-picker__popup li { padding: .55rem .75rem; cursor: pointer; }
+.school-picker__popup li.active, .school-picker__popup li:hover { background: var(--color-primary-50); }
+.school-picker__popup p { margin: .65rem .75rem; }
