@@ -1,10 +1,12 @@
-<div class="layout">
+<div class="layout" [class.platform-shell]="access()?.platform">
   <app-sidebar [navItems]="nav()" [userName]="userName()" [userInitials]="initials()"
     [userRole]="access()?.platform ? 'Administrador general' : 'Administrador del colegio'" [accountActions]="true" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
-  <main class="main">
+  <main class="main" [class.platform-main]="access()?.platform">
+    @if (!access()?.platform) {
     <header>
       <h1>{{ access()?.platform ? 'Administración de ChemicalLab' : 'Administración del colegio' }}</h1>
     </header>
+    }
 
   @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
   @if (credentials(); as issued) {

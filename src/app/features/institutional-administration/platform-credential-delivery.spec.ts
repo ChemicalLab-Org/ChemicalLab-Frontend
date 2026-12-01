@@ -78,6 +78,19 @@ describe('platform credential delivery', () => {
     http.expectNone('/issue');
   });
 
+  it('hides an issued password when its dialog closes and preserves the existing receipt', () => {
+    const flow = TestBed.inject(PlatformCredentialDelivery);
+    const client = TestBed.inject(HttpClient);
+    flow.issue(receipt, client.post<typeof credential>('/issue', {}), () => {});
+    http.expectOne('/issue').flush(credential);
+    flow.hideIssued();
+    expect(flow.issued()).toBeNull();
+    expect(flow.pending()).toBe(true);
+    expect(JSON.parse(sessionStorage.getItem(key)!)).toEqual(receipt);
+    http.expectNone('/issue');
+    http.expectNone(endpoint);
+  });
+
   it('discards a verified pending delivery and does not request the password', () => {
     sessionStorage.setItem(key, JSON.stringify(receipt));
     const flow = TestBed.inject(PlatformCredentialDelivery);

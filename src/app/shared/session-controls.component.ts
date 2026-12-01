@@ -37,8 +37,9 @@ export class SessionControlsComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   hasAccountSidebar(): boolean {
+    const url = this.router.url.split(/[?#]/, 1)[0];
+    if (['/plataforma/usuarios', '/plataforma/cortesias', '/admin/system-status', '/admin/logs'].includes(url)) return true;
     if (!this.auth.currentUser()?.institutionalInstallation) return false;
-    const url = this.router.url.split('?')[0];
     return url === '/administracion-institucional' || url === '/teacher-dashboard' || url.startsWith('/docencia/');
   }
 

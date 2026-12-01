@@ -4,10 +4,11 @@ import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { Observable, Subject, catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
 import { AdministrativeStatus, ADMINISTRATIVE_LABELS, CommercialTerm, PLATFORM_API, SCHOOL_API, TERM_LABELS } from './platform.models';
 import { IssuedCredential, PlatformCredentialDelivery } from './platform-credential-delivery';
 import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
+import { PlatformDialogComponent } from './platform-dialog.component';
 
 export interface School {
   id: number;
@@ -33,10 +34,11 @@ export const VERIFICATION_LABEL = 'He verificado la solicitud del colegio y la f
 
 @Component({
   selector: 'app-platform-school',
-  imports: [DatePipe, FormsModule, RouterLink, PlatformDeliveryComponent, PlatformRecoveryFormComponent],
+  imports: [DatePipe, FormsModule, RouterLink, PlatformDeliveryComponent, PlatformRecoveryFormComponent, PlatformDialogComponent],
   providers: [PlatformCredentialDelivery],
   templateUrl: './platform-school.html',
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
+  host: { '(window:focus)': 'refreshOnFocus()', '(document:visibilitychange)': 'refreshOnFocus()' },
 })
 export class PlatformSchoolComponent implements OnInit {
   private readonly http = inject(HttpClient);
@@ -52,6 +54,14 @@ export class PlatformSchoolComponent implements OnInit {
   readonly schools = signal<School[]>([]);
   readonly next = signal<number | null>(null);
   readonly detail = signal<Detail | null>(null);
+  readonly selectedSchool = signal<number | null>(null);
+  readonly detailLoading = signal(false);
+  readonly detailError = signal('');
+  readonly formError = signal('');
+  readonly recoveryTarget = signal<Administrator | null>(null);
+  opener: HTMLElement | null = null;
+  private readonly detailRequests = new Subject<number | null>();
+  private lastDetailRequest = 0;
   readonly creating = signal(false);
   readonly action = signal<SchoolAction | null>(null);
   readonly busy = signal(false);
@@ -69,11 +79,53 @@ export class PlatformSchoolComponent implements OnInit {
   private query = '';
   private pending: { fingerprint: string; operationId: string } | null = null;
 
+  readonly registrationDirty = () => !this.delivery.pending()
+    && Boolean(this.name || this.username || this.displayName || this.email || this.confirmed || this.file);
+  readonly editDirty = () => this.action() === 'rename' ? this.name !== this.detail()?.school.name
+    : Boolean(this.confirmed || this.expiry || this.selected || this.file);
+
   ngOnInit(): void {
     this.delivery.restore();
-    const school = Number(this.route.snapshot.queryParamMap.get('ficha'));
-    if (Number.isSafeInteger(school) && school > 0) this.open(school);
-    else this.load();
+    this.detailRequests.pipe(
+      switchMap(school => school === null ? of(null) : this.http.get<Detail>(SCHOOL_API + '/' + school).pipe(
+        map(detail => ({ detail, error: '' })),
+        catchError(() => of({ detail: null, error: 'No se pudo cargar la ficha del colegio.' })),
+      )),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(result => {
+      this.detailLoading.set(false);
+      if (result?.detail) this.detail.set(result.detail);
+      this.detailError.set(result?.error ?? '');
+    });
+    this.route.queryParamMap.pipe(
+      map(params => {
+        const school = Number(params.get('ficha'));
+        return Number.isSafeInteger(school) && school > 0 ? school : null;
+      }),
+      distinctUntilChanged(),
+      takeUntilDestroyed(this.destroyRef),
+    ).subscribe(school => {
+      this.selectedSchool.set(school);
+      this.detail.set(null);
+      this.detailError.set('');
+      this.cancel();
+      if (school !== null) this.refresh(true);
+      else { this.detailRequests.next(null); this.load(); }
+    });
+  }
+
+  refreshOnFocus(): void {
+    if (document.visibilityState === 'visible' && !this.action() && !this.creating() && !this.busy()
+      && !this.detailError() && Date.now() - this.lastDetailRequest >= 750) this.refresh();
+  }
+
+  refresh(force = false): void {
+    const school = this.selectedSchool();
+    if (school === null || (!force && this.detailLoading())) return;
+    this.lastDetailRequest = Date.now();
+    this.detailLoading.set(true);
+    this.detailError.set('');
+    this.detailRequests.next(school);
   }
 
   find(): void {
@@ -90,26 +142,16 @@ export class PlatformSchoolComponent implements OnInit {
   }
 
   open(school: number): void {
-    this.run(this.http.get<Detail>(SCHOOL_API + '/' + school), detail => {
-      this.detail.set(detail);
-      this.creating.set(false);
-    });
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { ficha: school }, queryParamsHandling: 'merge' });
   }
 
   back(): void {
-    if (this.route.snapshot.queryParamMap.has('ficha')) {
-      void this.router.navigate([], { relativeTo: this.route, queryParams: { ficha: null },
-        queryParamsHandling: 'merge', replaceUrl: true });
-    }
-    this.detail.set(null);
-    this.creating.set(false);
-    this.action.set(null);
-    this.resetForm();
-    this.load();
+    void this.router.navigate([], { relativeTo: this.route, queryParams: { ficha: null }, queryParamsHandling: 'merge' });
   }
 
-  create(): void {
+  create(event: Event): void {
     this.resetForm();
+    this.opener = event.currentTarget as HTMLElement;
     this.creating.set(true);
   }
 
@@ -121,18 +163,29 @@ export class PlatformSchoolComponent implements OnInit {
     body.append('command', new Blob([JSON.stringify({ ...values, operationId })], { type: 'application/json' }));
     if (this.file) body.append('attachment', this.file);
     this.delivery.issue({ operationId, recovery: false }, this.http.post<IssuedCredential>(SCHOOL_API, body),
-      result => this.showIssued(result));
+      () => { this.cancel(); this.refreshAfterDelivery(); });
   }
 
-  showAction(action: SchoolAction): void {
+  showAction(action: SchoolAction, event: Event, target: Administrator | null = null): void {
     this.resetForm();
+    this.opener = event.currentTarget as HTMLElement;
     if (action === 'rename') this.name = this.detail()?.school.name ?? '';
+    this.recoveryTarget.set(target);
     this.action.set(action);
   }
 
   cancel(): void {
+    this.creating.set(false);
     this.action.set(null);
+    this.recoveryTarget.set(null);
     this.resetForm();
+    this.delivery.error.set('');
+  }
+
+  refreshAfterDelivery(): void {
+    this.pending = null;
+    if (this.selectedSchool() === null) this.load();
+    else this.refresh(true);
   }
 
   update(): void {
@@ -186,20 +239,13 @@ export class PlatformSchoolComponent implements OnInit {
     });
   }
 
-  showIssued(result: IssuedCredential): void {
-    this.pending = null;
-    this.action.set(null);
-    this.creating.set(false);
-    this.open(result.institutionId);
-  }
-
   private save(request: Observable<unknown>, school: number, message: string): void {
     this.run(request, () => {
       this.pending = null;
-      this.action.set(null);
-      this.open(school);
+      this.cancel();
+      if (this.selectedSchool() === school) this.refresh(true);
       this.notice.set(message);
-    });
+    }, this.formError);
   }
 
   private operation(kind: string, values: object, file: File | null = null): string {
@@ -218,18 +264,18 @@ export class PlatformSchoolComponent implements OnInit {
     this.file = null;
     this.selected = null;
     this.notice.set('');
-    this.error.set('');
+    this.formError.set('');
   }
 
-  private run<T>(request: Observable<T>, success: (value: T) => void): void {
+  private run<T>(request: Observable<T>, success: (value: T) => void, error = this.error): void {
     if (this.busy()) return;
     this.busy.set(true);
-    this.error.set('');
+    error.set('');
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: value => { this.busy.set(false); success(value); },
       error: (failure: HttpErrorResponse) => {
         this.busy.set(false);
-        this.error.set(failure.error?.message || 'No se pudo confirmar la operación. Vuelve a intentarlo.');
+        error.set(failure.error?.message || 'No se pudo confirmar la operación. Vuelve a intentarlo.');
       },
     });
   }

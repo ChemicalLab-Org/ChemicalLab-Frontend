@@ -1,38 +1,20 @@
 <section class="management">
-  @if (error()) { <p class="feedback feedback--error" role="alert">{{ error() }}</p> }
-  @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
-  <app-platform-delivery (recovered)="showIssued($event)" />
+  @if (error()) { <p class="alert alert-danger page-alert" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="alert alert-success page-alert summary" role="status">{{ notice() }}</p> }
+  @if (!creating() && action() !== 'recover') {
+    <app-platform-delivery [origin]="opener" (recovered)="refreshAfterDelivery()" />
+  }
+  @if (detailError()) {
+    <div class="alert alert-danger" role="alert">{{ detailError() }}
+      <button class="btn btn-secondary btn-sm" type="button" (click)="refresh()">Reintentar</button>
+    </div>
+  }
 
-  @if (creating()) {
-    <header class="heading"><h2>Crear colegio</h2><button class="control" (click)="back()" [disabled]="busy()">Volver a colegios</button></header>
-    <form #registration="ngForm" class="sheet fields" (ngSubmit)="register()">
-      <fieldset>
-        <legend>Datos del colegio</legend>
-        <label>Nombre del colegio <input name="name" [(ngModel)]="name" required maxlength="200" /></label>
-      </fieldset>
-      <fieldset>
-        <legend>Administrador principal</legend>
-        <label>Nombre completo <input name="displayName" [(ngModel)]="displayName" required maxlength="200" /></label>
-        <label>Nombre de usuario <input name="username" [(ngModel)]="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" autocomplete="off" /></label>
-        <label>Correo electrónico (opcional) <input name="email" [(ngModel)]="email" email type="email" maxlength="254" /></label>
-      </fieldset>
-      <fieldset>
-        <legend>Verificación de la solicitud y representación</legend>
-        <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />{{ verificationLabel }}</label>
-        <p>Confirma que comprobaste el origen de la solicitud y que esta persona está facultada para aceptar el contrato y gestionar la suscripción del colegio.</p>
-      </fieldset>
-      <fieldset>
-        <legend>Documento de respaldo (opcional)</legend>
-        <label>PDF privado (hasta 10 MB)<input type="file" accept="application/pdf,.pdf" (change)="selectFile($event)" /></label>
-      </fieldset>
-      <div class="actions"><button class="control primary" type="submit" [disabled]="registration.invalid || !name.trim() || !displayName.trim() || busy() || delivery.blocked()">Crear colegio y administrador</button></div>
-    </form>
-  } @else if (detail(); as info) {
+  @if (detail(); as info) {
     <header class="heading">
-      <h2>{{ info.school.name }}</h2>
+      <h1 class="main__title">{{ info.school.name }}</h1>
       <div class="actions">
-        <button type="button" class="control" (click)="open(info.school.id)" [disabled]="busy() || action() !== null">Actualizar ficha</button>
-        <button type="button" class="control" (click)="back()" [disabled]="busy()">Volver a colegios</button>
+        <button type="button" class="btn btn-secondary" (click)="back()" [disabled]="busy()">Volver a colegios</button>
       </div>
     </header>
     <div class="details-grid">
@@ -57,78 +39,35 @@
         <ul class="records">
           @for (administrator of info.administrators; track administrator.membershipId) {
             <li>{{ administrator.name }} <span class="muted">· {{ administrator.username }}</span>
-              @if (administrator.principal) { <span class="pill">Principal</span> }
+              @if (administrator.principal) { <span class="badge badge-info">Principal</span> }
             </li>
           } @empty { <li>No hay administradores activos.</li> }
         </ul>
         <p>{{ info.teachers }} docentes · {{ info.students }} alumnos</p>
         <div class="actions">
           @if (info.administrators.length && (!info.school.has_principal || info.administrators.length > 1)) {
-            <button class="control" (click)="showAction('designate')" [disabled]="busy()">{{ info.school.has_principal ? 'Sustituir al principal' : 'Designar administrador principal' }}</button>
+            <button class="btn btn-secondary" (click)="showAction('designate', $event)" [disabled]="busy()">{{ info.school.has_principal ? 'Sustituir al principal' : 'Designar administrador principal' }}</button>
           }
           @for (administrator of info.administrators; track administrator.membershipId) {
             @if (administrator.principal) {
-              <button class="control" (click)="showAction('recover')" [disabled]="busy() || delivery.blocked()">Recuperar acceso del principal</button>
+              <button class="btn btn-secondary" (click)="showAction('recover', $event, administrator)" [disabled]="busy() || delivery.blocked()">Restablecer acceso</button>
             }
           }
         </div>
       </section>
     </div>
     <div class="actions school-actions">
-      <button type="button" class="control" (click)="showAction('rename')" [disabled]="busy()">Editar datos</button>
+      <button type="button" class="btn btn-secondary" (click)="showAction('rename', $event)" [disabled]="busy()">Editar datos</button>
       @if (info.school.has_principal && !info.school.representation_verified) {
-        <button type="button" class="control" (click)="showAction('verify')" [disabled]="busy()">Completar verificación</button>
+        <button type="button" class="btn btn-secondary" (click)="showAction('verify', $event)" [disabled]="busy()">Completar verificación</button>
       }
-      <button type="button" class="control" (click)="showAction('state')"
+      <button type="button" class="btn btn-secondary" (click)="showAction('state', $event)"
         [disabled]="busy() || (!info.school.active && (!info.school.representation_verified || !info.school.contract_accepted))">
         {{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}
       </button>
     </div>
-    @if (action() === 'recover') {
-      @for (administrator of info.administrators; track administrator.membershipId) {
-        @if (administrator.principal) {
-          <app-platform-recovery-form [endpoint]="platformApi + '/users/v1/' + administrator.membershipId + '/recovery'"
-            [account]="administrator.name + ' · ' + administrator.username"
-            (cancelled)="cancel()" (recovered)="showIssued($event)" />
-        }
-      }
-    } @else if (action(); as current) {
-      <form #edit="ngForm" class="sheet fields" (ngSubmit)="update()">
-        @switch (current) {
-          @case ('rename') { <h3>Editar colegio</h3><label>Nombre <input name="name" [(ngModel)]="name" required maxlength="200" /></label> }
-          @case ('verify') {
-            <h3>Confirmar la verificación</h3>
-            <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />{{ verificationLabel }}</label>
-            <label>Vencimiento, si la evidencia lo indica (hora de Lima) <input type="datetime-local" name="expiry" [(ngModel)]="expiry" /></label>
-            <p>La representación puede revocarse. El principal aceptará las condiciones desde su cuenta.</p>
-          }
-          @case ('designate') {
-            <h3>Designar administrador principal</h3>
-            <label>Cuenta autorizada <select name="administrator" [(ngModel)]="selected" required>
-              <option [ngValue]="null">Selecciona una cuenta</option>
-              @for (person of info.administrators; track person.membershipId) {
-                @if (!person.principal) { <option [ngValue]="person.membershipId">{{ person.name }} · {{ person.username }}</option> }
-              }
-            </select></label>
-            <p>Después de designarla, completa la verificación de su representación.</p>
-          }
-          @case ('state') {
-            <h3>{{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}</h3>
-            <p>{{ info.school.active ? 'Se suspenderá el acceso institucional y se conservará su historial.' : 'Se habilitará el acceso institucional. Si corresponde, comenzará la prueba inicial.' }}</p>
-          }
-          @case ('upload') {
-            <h3>Adjuntar respaldo privado</h3>
-            <label>PDF (hasta 10 MB)<input type="file" accept="application/pdf,.pdf" (change)="selectFile($event)" /></label>
-          }
-        }
-        <div class="actions">
-          <button type="submit" class="control primary" [disabled]="busy() || edit.invalid || (current === 'verify' && !confirmed) || (current === 'upload' && !file)">Confirmar</button>
-          <button type="button" class="control" (click)="cancel()" [disabled]="busy()">Cancelar</button>
-        </div>
-      </form>
-    }
     <section class="sheet">
-      <div class="heading"><h3>Documentos privados</h3><button type="button" class="control" (click)="showAction('upload')" [disabled]="busy()">Adjuntar PDF</button></div>
+      <div class="heading"><h3>Documentos privados</h3><button type="button" class="btn btn-secondary" (click)="showAction('upload', $event)" [disabled]="busy()">Adjuntar PDF</button></div>
       <ul class="records">
         @for (document of info.documents; track document.id) {
           <li><button type="button" class="text-control" (click)="download(document)" [disabled]="busy()">{{ document.filename }}</button>
@@ -136,15 +75,18 @@
         } @empty { <li>Todavía no hay documentos de respaldo.</li> }
       </ul>
     </section>
+  } @else if (selectedSchool() !== null) {
+    <button type="button" class="btn btn-secondary" (click)="back()">Volver a colegios</button>
+    @if (detailLoading()) { <p role="status">Cargando ficha…</p> }
   } @else {
-    <header class="heading"><h2>Colegios</h2><button class="control primary" (click)="create()" [disabled]="busy()">Crear colegio</button></header>
+    <header class="heading"><h1 class="main__title">Colegios</h1><button class="btn btn-primary" (click)="create($event)" [disabled]="busy() || delivery.blocked()">Crear colegio</button></header>
     <form class="filters" (ngSubmit)="find()">
-      <label>Buscar por nombre <input name="search" [(ngModel)]="search" maxlength="120" /></label>
-      <button type="submit" class="control" [disabled]="busy()">Buscar</button>
+      <label class="form-label">Buscar por nombre <input class="input" name="search" [(ngModel)]="search" maxlength="120" /></label>
+      <button type="submit" class="btn btn-secondary" [disabled]="busy()">Buscar</button>
     </form>
     @if (busy() && !schools().length) { <p role="status">Cargando colegios…</p> }
-    <div class="sheet table-area">
-      <table>
+    <div class="table-container">
+      <table class="table">
         <thead><tr><th>Colegio</th><th>Verificación</th><th>Habilitación</th><th>Contrato</th><th>Vigencia comercial</th></tr></thead>
         <tbody>
           @for (school of schools(); track school.id) {
@@ -153,12 +95,86 @@
               <td>{{ school.verified ? 'Completada' : 'Pendiente' }}</td>
               <td>{{ administrativeLabels[school.administrative_status] }}</td>
               <td>{{ school.contract_accepted ? 'Aceptado' : 'Pendiente' }}</td>
-              <td><span class="pill">{{ terms[school.term] }}</span></td>
+              <td><span class="badge badge-info">{{ terms[school.term] }}</span></td>
             </tr>
           } @empty { @if (!busy()) { <tr><td colspan="5">No se encontraron colegios.</td></tr> } }
         </tbody>
       </table>
     </div>
-    @if (next(); as cursor) { <button class="control" (click)="load(cursor)" [disabled]="busy()">Ver más colegios</button> }
+    @if (next(); as cursor) { <button class="btn btn-secondary" (click)="load(cursor)" [disabled]="busy()">Ver más colegios</button> }
+  }
+  @if (creating()) {
+    <app-platform-dialog #createDialog title="Crear colegio" [origin]="opener" [saving]="delivery.busy()"
+      [dirty]="registrationDirty" (closed)="cancel()">
+    <form #registration="ngForm" class="fields" (ngSubmit)="register()">
+      <app-platform-delivery [inline]="true" (recovered)="cancel(); refreshAfterDelivery()" />
+      <fieldset [disabled]="delivery.busy()">
+        <legend>Datos del colegio</legend>
+        <label class="form-label">Nombre del colegio <input class="input" name="name" [(ngModel)]="name" required maxlength="200" /></label>
+      </fieldset>
+      <fieldset [disabled]="delivery.busy()">
+        <legend>Administrador principal</legend>
+        <label class="form-label">Nombre completo <input class="input" name="displayName" [(ngModel)]="displayName" required maxlength="200" /></label>
+        <label class="form-label">Nombre de usuario <input class="input" name="username" [(ngModel)]="username" required pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}" autocomplete="off" /></label>
+        <label class="form-label">Correo electrónico (opcional) <input class="input" name="email" [(ngModel)]="email" email type="email" maxlength="254" /></label>
+      </fieldset>
+      <fieldset [disabled]="delivery.busy()">
+        <legend>Verificación de la solicitud y representación</legend>
+        <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />{{ verificationLabel }}</label>
+        <p>Confirma que comprobaste el origen de la solicitud y que esta persona está facultada para aceptar el contrato y gestionar la suscripción del colegio.</p>
+      </fieldset>
+      <fieldset [disabled]="delivery.busy()">
+        <legend>Documento de respaldo (opcional)</legend>
+        <label class="form-label">PDF privado (hasta 10 MB)<input class="input" type="file" accept="application/pdf,.pdf" (change)="selectFile($event)" /></label>
+      </fieldset>
+      <div class="actions end"><button type="button" class="btn btn-secondary" (click)="createDialog.requestClose()" [disabled]="delivery.busy()">Cancelar</button><button class="btn btn-primary" type="submit" [disabled]="registration.invalid || !name.trim() || !displayName.trim() || busy() || delivery.blocked()">Crear colegio y administrador</button></div>
+    </form>
+    </app-platform-dialog>
+  }
+  @if (detail(); as info) {
+    @if (recoveryTarget(); as principal) {
+      <app-platform-recovery-form [endpoint]="platformApi + '/users/v1/' + principal.membershipId + '/recovery'"
+        [account]="principal.name + ' · ' + principal.username" [school]="info.school.name" [origin]="opener"
+        (cancelled)="cancel()" (recovered)="refreshAfterDelivery()" />
+    } @else if (action(); as current) {
+      <app-platform-dialog #editDialog
+        [title]="current === 'rename' ? 'Editar colegio' : current === 'verify' ? 'Confirmar la verificación' :
+          current === 'designate' ? 'Designar administrador principal' : current === 'upload' ? 'Adjuntar respaldo privado' :
+          info.school.active ? 'Suspender colegio' : 'Habilitar colegio'"
+        [origin]="opener" [saving]="busy()"
+        [dirty]="editDirty"
+        (closed)="cancel()">
+        <form #edit="ngForm" class="fields" (ngSubmit)="update()">
+        @if (formError()) { <p class="alert alert-danger" role="alert">{{ formError() }}</p> }
+        @switch (current) {
+          @case ('rename') { <label class="form-label">Nombre <input class="input" name="name" [(ngModel)]="name" required maxlength="200" /></label> }
+          @case ('verify') {
+            <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />{{ verificationLabel }}</label>
+            <label class="form-label">Vencimiento, si la evidencia lo indica (hora de Lima) <input class="input" type="datetime-local" name="expiry" [(ngModel)]="expiry" /></label>
+            <p>La representación puede revocarse. El principal aceptará las condiciones desde su cuenta.</p>
+          }
+          @case ('designate') {
+            <label class="form-label">Cuenta autorizada <select class="select" name="administrator" [(ngModel)]="selected" required>
+              <option [ngValue]="null">Selecciona una cuenta</option>
+              @for (person of info.administrators; track person.membershipId) {
+                @if (!person.principal) { <option [ngValue]="person.membershipId">{{ person.name }} · {{ person.username }}</option> }
+              }
+            </select></label>
+            <p>Después de designarla, completa la verificación de su representación.</p>
+          }
+          @case ('state') {
+            <p>{{ info.school.active ? 'Se suspenderá el acceso institucional y se conservará su historial.' : 'Se habilitará el acceso institucional. Si corresponde, comenzará la prueba inicial.' }}</p>
+          }
+          @case ('upload') {
+            <label class="form-label">PDF (hasta 10 MB)<input class="input" type="file" accept="application/pdf,.pdf" (change)="selectFile($event)" /></label>
+          }
+        }
+        <div class="actions end">
+          <button type="submit" class="btn btn-primary" [disabled]="busy() || edit.invalid || (current === 'verify' && !confirmed) || (current === 'upload' && !file)">Confirmar</button>
+          <button type="button" class="btn btn-secondary" (click)="editDialog.requestClose()" [disabled]="busy()">Cancelar</button>
+        </div>
+      </form>
+      </app-platform-dialog>
+    }
   }
 </section>

@@ -64,6 +64,12 @@ export class PlatformCredentialDelivery {
     });
   }
 
+  hideIssued(): void {
+    if (!this.issued()) return;
+    this.issued.set(null);
+    this.pending.set(true);
+  }
+
   clear(): void {
     if (this.busy()) return;
     this.save(null);

@@ -27,6 +27,7 @@ interface Credentials { username: string; temporaryPassword: string }
   selector: 'app-institutional-administration',
   imports: [FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
+  host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
 })
 export class InstitutionalAdministrationComponent implements OnInit {

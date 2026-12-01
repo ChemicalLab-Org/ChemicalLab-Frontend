@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, inject, output, signal } from '@angular/core';
+import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
 import { ADMINISTRATIVE_LABELS, AdministrativeStatus, SCHOOL_API } from './platform.models';
@@ -13,14 +13,22 @@ export interface CourtesySchool {
 @Component({
   selector: 'app-courtesy-school-picker',
   styleUrl: './platform-management.scss',
+  host: { '(document:pointerdown)': 'closeOutside($event)', '(focusout)': 'closeOnBlur($event)' },
   template: `
     <div class="management school-picker">
-      <label for="courtesy-school">Colegio verificado</label>
-      <input id="courtesy-school" type="text" role="combobox" aria-autocomplete="list" aria-required="true"
-        [attr.aria-expanded]="expanded()" [attr.aria-controls]="expanded() ? 'courtesy-school-options' : null"
-        [attr.aria-activedescendant]="activeOption() ? 'courtesy-school-' + activeOption()!.id : null"
-        autocomplete="off" maxlength="120" [value]="query()" (input)="search($any($event.target).value)"
-        (focus)="focus()" (blur)="expanded.set(false)" (keydown)="keydown($event)" />
+      <label class="form-label" for="courtesy-school">Colegio verificado</label>
+      <div class="school-picker__control">
+        <input #searchInput id="courtesy-school" class="input" type="text" role="combobox" aria-autocomplete="list" aria-required="true"
+          [attr.aria-expanded]="expanded()" [attr.aria-controls]="expanded() ? 'courtesy-school-options' : null"
+          [attr.aria-activedescendant]="activeOption() ? 'courtesy-school-' + activeOption()!.id : null"
+          placeholder="Buscar y seleccionar un colegio" autocomplete="off" maxlength="120"
+          [value]="query()" (input)="search($any($event.target).value)" (keydown)="keydown($event)" />
+        <button class="btn btn-ghost school-picker__toggle" type="button" tabindex="-1"
+          [attr.aria-label]="expanded() ? 'Cerrar lista de colegios' : 'Abrir lista de colegios'"
+          (click)="toggle()">
+          <span class="material-icons" aria-hidden="true">{{ expanded() ? 'expand_less' : 'expand_more' }}</span>
+        </button>
+      </div>
       @if (expanded()) {
         <div class="school-picker__popup">
           <ul id="courtesy-school-options" role="listbox" aria-label="Colegios elegibles" [attr.aria-busy]="loading()">
@@ -43,6 +51,8 @@ export interface CourtesySchool {
 })
 export class CourtesySchoolPickerComponent {
   private readonly http = inject(HttpClient);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly searchInput = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');
   private readonly queries = new Subject<string>();
   readonly changed = output<CourtesySchool | null>();
   readonly labels = ADMINISTRATIVE_LABELS;
@@ -50,7 +60,7 @@ export class CourtesySchoolPickerComponent {
   readonly options = signal<CourtesySchool[]>([]);
   readonly selected = signal<CourtesySchool | null>(null);
   readonly active = signal(-1);
-  readonly expanded = signal(true);
+  readonly expanded = signal(false);
   readonly loading = signal(false);
   readonly failed = signal(false);
 
@@ -81,9 +91,26 @@ export class CourtesySchoolPickerComponent {
     this.load(value.trim());
   }
 
-  focus(): void {
-    this.expanded.set(true);
-    if (this.failed()) this.load(this.query().trim());
+  toggle(): void {
+    if (this.expanded()) this.close();
+    else {
+      this.expanded.set(true);
+      if (this.failed()) this.load(this.query().trim());
+    }
+    this.searchInput().nativeElement.focus();
+  }
+
+  closeOutside(event: PointerEvent): void {
+    if (event.target instanceof Node && !this.host.nativeElement.contains(event.target)) this.close();
+  }
+
+  closeOnBlur(event: FocusEvent): void {
+    if (!(event.relatedTarget instanceof Node) || !this.host.nativeElement.contains(event.relatedTarget)) this.close();
+  }
+
+  private close(): void {
+    this.expanded.set(false);
+    this.active.set(-1);
   }
 
   activeOption(): CourtesySchool | undefined {
@@ -93,8 +120,8 @@ export class CourtesySchoolPickerComponent {
   keydown(event: KeyboardEvent): void {
     if (event.key === 'Escape' && this.expanded()) {
       event.preventDefault();
-      this.expanded.set(false);
-      this.active.set(-1);
+      event.stopPropagation();
+      this.close();
       return;
     }
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -105,6 +132,8 @@ export class CourtesySchoolPickerComponent {
       const current = this.active();
       const next = event.key === 'ArrowDown' ? (current + 1) % count : current <= 0 ? count - 1 : current - 1;
       this.active.set(next);
+      const id = this.options()[next].id;
+      queueMicrotask(() => document.getElementById('courtesy-school-' + id)?.scrollIntoView?.({ block: 'nearest' }));
       return;
     }
     if (event.key === 'Enter' && this.expanded()) {

@@ -13,6 +13,7 @@ import { ACCESS_WARNINGS, ADMINISTRATIVE_LABELS, AdministrativeStatus, Commercia
 import { CourtesySchool, CourtesySchoolPickerComponent } from './courtesy-school-picker.component';
 import { PlatformCredentialDelivery } from './platform-credential-delivery';
 import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
+import { PlatformDialogComponent } from './platform-dialog.component';
 
 type Status = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'WITHDRAWN';
 type Action = 'GRANT' | 'EXTEND' | 'WITHDRAW';
@@ -38,7 +39,7 @@ const MINUTES = 60_000;
 @Component({
   selector: 'app-platform-tools',
   imports: [DatePipe, FormsModule, RouterLink, SidebarComponent, CourtesySchoolPickerComponent,
-    PlatformDeliveryComponent, PlatformRecoveryFormComponent],
+    PlatformDeliveryComponent, PlatformRecoveryFormComponent, PlatformDialogComponent],
   providers: [PlatformCredentialDelivery],
   templateUrl: './platform-tools.html',
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
@@ -70,6 +71,10 @@ export class PlatformToolsComponent implements OnInit {
   readonly action = signal<Action | null>(null);
   readonly loading = signal(false);
   readonly error = signal('');
+  readonly formError = signal('');
+  opener: HTMLElement | null = null;
+  initialStarts = '';
+  initialEnds = '';
   readonly actions = { GRANT: 'Concedida', EXTEND: 'Ampliada', WITHDRAW: 'Retirada' };
   readonly statuses: Record<Status, string> = { ACTIVE: 'Activa', SCHEDULED: 'Programada', EXPIRED: 'Vencida', WITHDRAWN: 'Retirada' };
   readonly filterOptions: Status[] = ['ACTIVE', 'SCHEDULED', 'EXPIRED', 'WITHDRAWN'];
@@ -82,6 +87,9 @@ export class PlatformToolsComponent implements OnInit {
   reason = '';
   private filters = new HttpParams();
   private pending: { fingerprint: string; id: string } | null = null;
+
+  readonly courtesyDirty = () => Boolean(this.reason || this.school()
+    || this.starts !== this.initialStarts || this.ends !== this.initialEnds);
 
   ngOnInit(): void {
     if (this.usersModule) this.delivery.restore();
@@ -131,10 +139,10 @@ export class PlatformToolsComponent implements OnInit {
     this.load();
   }
 
-  prepare(action: Action): void {
+  prepare(action: Action, event: Event): void {
+    this.opener = event.currentTarget as HTMLElement;
     this.action.set(action);
-    this.savedCourtesy.set(null);
-    this.error.set('');
+    this.formError.set('');
     this.reason = '';
     if (action === 'GRANT') {
       this.starts = this.limaTime(new Date());
@@ -143,6 +151,19 @@ export class PlatformToolsComponent implements OnInit {
     } else {
       this.ends = this.limaTime(new Date(this.detail()!.endsAt));
     }
+    this.initialStarts = this.starts;
+    this.initialEnds = this.ends;
+  }
+
+  openRecovery(user: User, event: Event): void {
+    this.opener = event.currentTarget as HTMLElement;
+    this.delivery.error.set('');
+    this.userRecovery.set(user);
+  }
+
+  closeRecovery(): void {
+    this.delivery.error.set('');
+    this.userRecovery.set(null);
   }
 
   resetEnd(): void {
@@ -176,8 +197,9 @@ export class PlatformToolsComponent implements OnInit {
       this.pending = null;
       this.action.set(null);
       this.savedCourtesy.set(saved);
-      this.open(saved.current);
-    });
+      if (action === 'GRANT') this.load();
+      else this.open(saved.current);
+    }, this.formError);
   }
 
   duration(start: string, end: string): string {
@@ -207,15 +229,15 @@ export class PlatformToolsComponent implements OnInit {
 
   private courtesyUrl(school: number): string { return PLATFORM_API + '/institutions/' + school + '/subscription/v1/courtesies'; }
 
-  private run<T>(request: Observable<T>, success: (value: T) => void): void {
+  private run<T>(request: Observable<T>, success: (value: T) => void, error = this.error): void {
     if (this.loading()) return;
     this.loading.set(true);
-    this.error.set('');
+    error.set('');
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: value => { this.loading.set(false); success(value); },
       error: (failure: HttpErrorResponse) => {
         this.loading.set(false);
-        this.error.set(failure.error?.message || 'No se pudo completar la consulta. Vuelve a intentarlo.');
+        error.set(failure.error?.message || 'No se pudo completar la consulta. Vuelve a intentarlo.');
       },
     });
   }

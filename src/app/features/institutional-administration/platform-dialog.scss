@@ -1,0 +1,20 @@
+:host { display: contents; }
+
+dialog.modal {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  width: calc(100% - 2 * var(--space-4));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  color: var(--color-neutral-900);
+}
+dialog.modal[open] { display: flex; flex-direction: column; overflow: hidden; }
+dialog.modal::backdrop { background: rgba(26, 26, 22, .45); backdrop-filter: blur(2px); }
+.modal__body { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+.modal__header { flex: 0 0 auto; }
+.modal__title:focus { outline: none; }
+.modal__actions { flex-wrap: wrap; }
+@media (max-width: 560px) {
+  .modal__header, .modal__body { padding: var(--space-4); }
+}

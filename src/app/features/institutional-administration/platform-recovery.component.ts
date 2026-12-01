@@ -1,69 +1,141 @@
-import { Component, inject, input, output } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
+import { buildInitials } from '../../shared/utils/display-format.util';
 import { IssuedCredential, PlatformCredentialDelivery } from './platform-credential-delivery';
+import { PlatformDialogComponent } from './platform-dialog.component';
+
+@Component({
+  selector: 'app-platform-credential-content',
+  styleUrl: './platform-management.scss',
+  template: `
+    <p>Entrega las credenciales solo a la persona titular. Deberá cambiar la contraseña al ingresar.</p>
+    <dl class="facts"><dt>Usuario</dt><dd>{{ credential().username }}</dd>
+      <dt>Contraseña temporal</dt><dd><code>{{ credential().temporaryPassword }}</code></dd></dl>
+    <div class="actions end"><button type="button" class="btn btn-primary" (click)="completed.emit()">Completar entrega</button></div>
+  `,
+})
+export class PlatformCredentialContentComponent {
+  readonly credential = input.required<IssuedCredential>();
+  readonly completed = output<void>();
+}
 
 @Component({
   selector: 'app-platform-delivery',
+  imports: [PlatformDialogComponent, PlatformCredentialContentComponent],
   styleUrl: './platform-management.scss',
   template: `
-    @if (delivery.error()) { <p class="feedback feedback--error" role="alert">{{ delivery.error() }}</p> }
+    @if (delivery.error()) { <p class="alert alert-danger" role="alert">{{ delivery.error() }}</p> }
     @if (delivery.issued(); as credential) {
-      <div class="feedback" aria-label="Entrega protegida de credenciales">
-        <h2>Credenciales temporales</h2>
-        <p>Entrega estas credenciales solo a la persona titular. Deberá cambiar la contraseña al ingresar.</p>
-        <dl><dt>Usuario</dt><dd>{{ credential.username }}</dd><dt>Contraseña temporal</dt><dd><code>{{ credential.temporaryPassword }}</code></dd></dl>
-        <button type="button" class="control" (click)="delivery.clear()">Completar entrega</button>
-      </div>
-    } @else if (delivery.pending()) {
-      <div class="feedback">
-        <p role="status">Hay credenciales temporales pendientes de entrega en esta pestaña. Puedes volver a mostrarlas.</p>
-        <button type="button" class="control primary" (click)="delivery.recover(emit)" [disabled]="delivery.busy()">Recuperar credenciales</button>
-        <button type="button" class="control" (click)="delivery.clear()" [disabled]="delivery.busy()">Descartar entrega</button>
-      </div>
-    } @else if (delivery.unchecked()) {
-      <div class="feedback feedback--error">
-        <p role="status">No se pudo comprobar la última emisión.</p>
-        <button type="button" class="control" (click)="delivery.check()" [disabled]="delivery.busy()">Volver a comprobar</button>
-        <button type="button" class="control" (click)="delivery.clear()" [disabled]="delivery.busy()">Descartar aviso</button>
-      </div>
+      @if (!inline()) {
+        <app-platform-dialog title="Credenciales temporales" [origin]="credentialOrigin" (closed)="delivery.hideIssued()">
+          <app-platform-credential-content [credential]="credential" (completed)="delivery.clear()" />
+        </app-platform-dialog>
+      }
+    } @else {
+      @if (delivery.pending()) {
+        <div class="alert alert-info delivery-notice">
+          <p role="status">Hay credenciales temporales pendientes de entrega en esta pestaña.</p>
+          <div class="actions">
+            <button #recoverButton type="button" class="btn btn-primary" (click)="recover()" [disabled]="delivery.busy()">Recuperar credenciales</button>
+            <button type="button" class="btn btn-secondary" (click)="delivery.clear()" [disabled]="delivery.busy()">Descartar entrega</button>
+          </div>
+        </div>
+      } @else if (delivery.unchecked()) {
+        <div class="alert alert-danger delivery-notice">
+          <p role="status">No se pudo comprobar la última emisión.</p>
+          <div class="actions">
+            <button type="button" class="btn btn-secondary" (click)="delivery.check()" [disabled]="delivery.busy()">Volver a comprobar</button>
+            <button type="button" class="btn btn-secondary" (click)="delivery.clear()" [disabled]="delivery.busy()">Descartar aviso</button>
+          </div>
+        </div>
+      }
     }
   `,
 })
 export class PlatformDeliveryComponent {
   readonly delivery = inject(PlatformCredentialDelivery);
+  readonly origin = input<HTMLElement | null>(null);
+  readonly inline = input(false);
   readonly recovered = output<IssuedCredential>();
-  readonly emit = (value: IssuedCredential) => this.recovered.emit(value);
+  private readonly recoverButton = viewChild<ElementRef<HTMLButtonElement>>('recoverButton');
+  private recoverOrigin: HTMLElement | null = null;
+
+  constructor() {
+    effect(() => {
+      const button = this.recoverButton()?.nativeElement;
+      if (button && this.recoverOrigin && !this.recoverOrigin.isConnected) button.focus();
+    });
+  }
+
+  get credentialOrigin(): HTMLElement | null { return this.recoverOrigin ?? this.origin(); }
+
+  recover(): void {
+    this.recoverOrigin = this.recoverButton()?.nativeElement ?? null;
+    this.delivery.recover(value => this.recovered.emit(value));
+  }
 }
 
 @Component({
   selector: 'app-platform-recovery-form',
-  imports: [FormsModule],
-  styleUrl: './platform-management.scss',
+  imports: [FormsModule, PlatformDialogComponent, PlatformDeliveryComponent, PlatformCredentialContentComponent],
+  styleUrls: ['../teacher/passwords/teacher-passwords.component.scss', './platform-management.scss'],
   template: `
-    <form #form="ngForm" class="management sheet fields" (ngSubmit)="submit()">
-      <h3>Restablecer acceso</h3>
-      <p>{{ account() }}</p>
-      <label>Motivo <textarea name="reason" [(ngModel)]="reason" required maxlength="500"></textarea></label>
-      <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />He verificado la solicitud de recuperación.</label>
-      <p>Se cerrarán las sesiones de esta cuenta. La persona deberá cambiar la contraseña temporal al ingresar.</p>
-      <div class="actions">
-        <button type="submit" class="control primary" [disabled]="form.invalid || !confirmed || !reason.trim() || delivery.blocked()">Confirmar restablecimiento</button>
-        <button type="button" class="control" (click)="cancelled.emit()" [disabled]="delivery.busy()">Cancelar</button>
-      </div>
-    </form>
+    <app-platform-dialog [title]="delivery.issued() ? 'Credenciales temporales' : 'Restablecer acceso'"
+      [origin]="origin()" [dirty]="recoveryDirty"
+      [saving]="delivery.busy()" (closed)="close()">
+      @if (delivery.issued(); as credential) {
+        <app-platform-credential-content [credential]="credential" (completed)="complete()" />
+      } @else {
+        <form #form="ngForm" (ngSubmit)="submit()">
+          <div class="student-card">
+            <div class="student-card__avatar" aria-hidden="true">{{ initials(account()) }}</div>
+            <div class="student-card__info">
+              <div class="student-card__name">{{ account() }}</div>
+              <div class="student-card__meta">{{ school() }}</div>
+            </div>
+          </div>
+          <app-platform-delivery [inline]="true" (recovered)="recovered.emit($event)" />
+          @if (!delivery.pending() && !delivery.unchecked()) {
+            <div class="form-group">
+              <label class="form-label" for="recovery-reason">Motivo</label>
+              <textarea id="recovery-reason" class="textarea" name="reason" [(ngModel)]="reason" required maxlength="500"></textarea>
+            </div>
+            <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" />He verificado la solicitud de recuperación.</label>
+            <div class="alert alert-info modal__note">
+              <span class="material-icons" aria-hidden="true">info</span>
+              Se cerrarán las sesiones de esta cuenta. La persona deberá cambiar la contraseña temporal al ingresar.
+            </div>
+            <div class="modal__actions">
+              <button type="button" class="btn btn-secondary" (click)="dialog().requestClose()" [disabled]="delivery.busy()">Cancelar</button>
+              <button type="submit" class="btn btn-primary" [disabled]="form.invalid || !confirmed || !reason.trim() || delivery.blocked()">
+                {{ delivery.busy() ? 'Restableciendo…' : 'Confirmar restablecimiento' }}
+              </button>
+            </div>
+          }
+        </form>
+      }
+    </app-platform-dialog>
   `,
 })
 export class PlatformRecoveryFormComponent {
   private readonly http = inject(HttpClient);
+  protected readonly initials = buildInitials;
+  protected readonly dialog = viewChild.required(PlatformDialogComponent);
+
   readonly delivery = inject(PlatformCredentialDelivery);
   readonly endpoint = input.required<string>();
   readonly account = input.required<string>();
+  readonly school = input.required<string>();
+  readonly origin = input<HTMLElement | null>(null);
   readonly cancelled = output<void>();
   readonly recovered = output<IssuedCredential>();
   reason = '';
   confirmed = false;
   private attempt: { key: string; id: string } | null = null;
+
+  readonly recoveryDirty = () => !this.delivery.issued() && !this.delivery.pending()
+    && (this.reason.length > 0 || this.confirmed);
 
   submit(): void {
     const reason = this.reason.trim();
@@ -73,5 +145,15 @@ export class PlatformRecoveryFormComponent {
     const operationId = this.attempt.id;
     this.delivery.issue({ operationId, recovery: true }, this.http.post<IssuedCredential>(this.endpoint(),
       { operationId, reason, confirmed: true }), value => this.recovered.emit(value));
+  }
+
+  close(): void {
+    this.delivery.hideIssued();
+    this.cancelled.emit();
+  }
+
+  complete(): void {
+    this.delivery.clear();
+    this.cancelled.emit();
   }
 }
