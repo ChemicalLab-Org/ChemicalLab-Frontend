@@ -32,3 +32,18 @@ dd { margin:.35rem 0 0; font-weight:650; }
 
 main.main { width: 100%; min-width: 0; margin: 0; }
 textarea { font: inherit; min-height: 4rem; border: 1px solid #879fa9; border-radius: .35rem; }
+
+@media (max-width: 700px) {
+  :host { height: auto; }
+  .layout {
+    height: auto;
+    min-height: 100vh;
+    flex-direction: column;
+    overflow: visible;
+  }
+  .layout .main {
+    min-width: 0;
+    overflow: visible;
+    padding: 1rem;
+  }
+}

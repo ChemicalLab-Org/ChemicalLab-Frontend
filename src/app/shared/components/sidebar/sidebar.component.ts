@@ -22,8 +22,9 @@ export interface SidebarNavItem {
   standalone: true,
   imports: [RouterLink],
   styleUrls: ['./sidebar.component.scss'],
+  host: { '[class.account-sidebar]': 'accountActions' },
   template: `
-    <aside class="sidebar">
+    <aside class="sidebar" [class.sidebar--expanded]="expanded()">
       <div class="sidebar__brand">
         <div class="sidebar__logo">
           <span class="material-icons">science</span>
@@ -34,6 +35,12 @@ export interface SidebarNavItem {
         </div>
       </div>
 
+      @if (accountActions) {
+        <button type="button" class="sidebar__menu" [attr.aria-expanded]="expanded()"
+          (click)="expanded.set(!expanded())">
+          <span class="material-icons" aria-hidden="true">menu</span> Menú
+        </button>
+      }
       <div class="sidebar__divider"></div>
 
       <nav class="sidebar__nav">
@@ -99,6 +106,7 @@ export class SidebarComponent {
 
   private readonly router = inject(Router);
   private readonly currentUrl = signal<string>(this.router.url);
+  readonly expanded = signal(false);
   protected readonly examActive = inject(ExamSessionService).active;
 
   readonly activeUrl = computed(() => this.currentUrl());

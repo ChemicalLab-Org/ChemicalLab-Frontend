@@ -40,7 +40,7 @@ interface ShortcutCard {
     InstitutionalWhiteboardsScopeComponent, TeacherClassRosterComponent],
   styleUrls: ['./teacher-dashboard.component.scss'],
   template: `
-    <div class="layout">
+    <div class="layout" [class.layout--institutional]="institutional">
       <app-sidebar
         [navItems]="navItems()"
         [userName]="userName()"
@@ -56,9 +56,9 @@ interface ShortcutCard {
             @if (scope(); as selected) { <p>{{ selected.institutionName }}</p> }
             @if (classes().length > 1) {
               <label>Sección
-                <select #selectedClass [value]="scope()?.classId" (change)="selectFromControl(selectedClass)">
+                <select #selectedClass (change)="selectFromControl(selectedClass)">
                   @for (item of classes(); track item.classId) {
-                    <option [value]="item.classId">{{ item.className }}</option>
+                    <option [value]="item.classId" [selected]="item.classId === scope()?.classId">{{ item.className }}</option>
                   }
                 </select>
               </label>
@@ -66,6 +66,8 @@ interface ShortcutCard {
             @if (loading()) { <p role="status">Cargando secciones…</p> }
             @if (scopeError()) {
               <p role="alert">{{ scopeError() }}</p>
+            }
+            @if (!loading()) {
               <button type="button" (click)="refresh()">Actualizar secciones</button>
             }
             @if (!loading() && !scopeError() && !scope()) {
@@ -159,7 +161,7 @@ export class TeacherDashboardComponent {
   private readonly contents = inject(InstitutionalContentApi);
   private readonly catalog = inject(InstitutionalCatalogApi);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly element = inject(ElementRef<HTMLElement>);
+  private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly choose = new Subject<ClassChoice | null>();
   readonly section = inject(ActivatedRoute).snapshot.data['teacherSection'] as string | undefined;
   readonly institutional = !!this.authService.currentUser()?.institutionalInstallation;
@@ -357,8 +359,10 @@ export class TeacherDashboardComponent {
   canLeaveSection(): boolean {
     if (!this.authService.isAuthenticated()) return true;
     const workspace = this.element.nativeElement.querySelector('.course-module');
-    const changes = workspace?.querySelector('form.ng-dirty, app-teacher-whiteboard-editor, app-teacher-class-roster code, input[type=file]:valid');
-    return !changes || globalThis.confirm('¿Quieres salir de la sección? Guarda primero los cambios que quieras conservar.');
+    const changes = workspace?.querySelector('form.ng-dirty, app-teacher-whiteboard-editor, app-teacher-class-roster code');
+    const pendingFile = Array.from(workspace?.querySelectorAll<HTMLInputElement>('input[type=file]') ?? [])
+      .some(input => !!input.files?.length);
+    return (!changes && !pendingFile) || globalThis.confirm('¿Quieres salir de la sección? Guarda primero los cambios que quieras conservar.');
   }
 
   contentScope(scope: ClassChoice): ContentChoice { return scope as ContentChoice; }

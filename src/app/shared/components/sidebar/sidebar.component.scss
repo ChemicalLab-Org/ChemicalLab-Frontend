@@ -217,3 +217,36 @@
     }
   }
 }
+
+.sidebar__menu { display: none; }
+:host(.account-sidebar) .sidebar { overflow-y: auto; }
+
+@media (max-width: 700px) {
+  :host(.account-sidebar) { width: 100%; }
+  :host(.account-sidebar) .sidebar {
+    position: relative;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 12px 16px;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-neutral-100);
+  }
+  :host(.account-sidebar) .sidebar:not(.sidebar--expanded) {
+    .sidebar__nav, .sidebar__footer, .sidebar__divider { display: none; }
+  }
+  .sidebar__menu {
+    display: inline-flex;
+    align-items: center;
+    gap: .35rem;
+    position: absolute;
+    right: 1rem;
+    top: 1rem;
+    padding: .45rem .65rem;
+    border: 1px solid var(--color-neutral-200);
+    background: white;
+    border-radius: .5rem;
+    font: inherit;
+    cursor: pointer;
+  }
+}
