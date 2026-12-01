@@ -1,62 +1,46 @@
 <main class="agreements-page">
-  <h1>Revisión de representación y autorizaciones</h1>
+  <h1>Autorizaciones de participación académica</h1>
   <p><a routerLink="/administracion-institucional">Volver a administración institucional</a></p>
   @if (error()) { <p role="alert">{{ error() }}</p> }
   <p role="status">{{ status() }}</p>
 
   @if (permissions(); as access) {
-    @if (access.platform || access.schools.length) {
+    @if (institution || access.schools.length) {
       <form #reviewForm="ngForm" (ngSubmit)="save()" class="review-form">
         <fieldset [disabled]="busy()">
           <legend>Ámbito de la revisión</legend>
-          @if (access.platform) {
-            <label>Tipo de revisión
-              <select name="type" [(ngModel)]="type" (ngModelChange)="changeType()">
-                <option value="families">Autorización para participación académica</option>
-                <option value="directors">Facultad del director para contratar</option>
-              </select>
-            </label>
-            <label>Identificador del colegio
-              <input name="institution" type="number" min="1" step="1" required [(ngModel)]="institution" (ngModelChange)="changeScope()" />
-            </label>
-          } @else {
+          @if (access.schools.length) {
             <label>Colegio
-              <select name="institution" required [(ngModel)]="institution" (ngModelChange)="changeScope()">
+              <select name="institution" required [(ngModel)]="institution" (ngModelChange)="schoolChanged()">
                 @for (school of access.schools; track school.id) { <option [ngValue]="school.id">{{ school.name }}</option> }
               </select>
             </label>
           }
-          <label>Identificador de pertenencia en el colegio
-            <input name="membership" type="number" min="1" step="1" required [(ngModel)]="membership" (ngModelChange)="changeScope()" />
+          <label>Alumno
+            <select name="membership" required [(ngModel)]="membership" (ngModelChange)="changeScope()">
+              <option [ngValue]="null">Selecciona un alumno</option>
+              @for (member of members(); track member.id) { <option [ngValue]="member.id">{{ member.name }}</option> }
+            </select>
           </label>
-          @if (type === 'directors') {
-            <label>Identificador de la versión del acuerdo
-              <input name="document" type="number" min="1" step="1" required [(ngModel)]="documentId" (ngModelChange)="changeScope()" />
-            </label>
-          }
-          <button type="button" [disabled]="!institution || !membership || (type === 'directors' && !documentId)" (click)="load()">Consultar revisiones</button>
+          @if (nextMember(); as cursor) { <button type="button" (click)="loadMembers(cursor)">Más alumnos</button> }
+          <button type="button" [disabled]="!institution || !membership" (click)="load()">Consultar revisiones</button>
         </fieldset>
 
         <fieldset [disabled]="busy()">
           <legend>Resultado de la verificación</legend>
-          @if (type === 'families') {
-            <p>Registra el resultado de verificar la autorización de la persona facultada para esta finalidad. Si se requiere autorización y sigue pendiente, la participación académica en ese colegio queda limitada.</p>
-          } @else {
-            <p>Verifica la identidad del director y su facultad para contratar por el colegio. Una revisión favorable permite al director aceptar el acuerdo desde su cuenta.</p>
-          }
+          <p>Registra el resultado de verificar la autorización de la persona facultada para esta finalidad. Si se requiere autorización y sigue pendiente, la participación académica en ese colegio queda limitada.</p>
           <label>Resultado
             <select name="result" required [(ngModel)]="result">
               <option value="">Selecciona el resultado</option>
-              @if (type === 'families') { <option value="PENDING">Pendiente</option> }
+              <option value="PENDING">Pendiente</option>
               <option value="VERIFIED">Verificada</option>
               <option value="DENIED">Rechazada</option>
-              @if (type === 'directors') { <option value="REVOKED">Revocada</option> }
-              @if (type === 'families') { <option value="WITHDRAWN">Retirada</option> }
-              @if (type === 'families' && access.platform) { <option value="NOT_REQUIRED">No exigible con el fundamento verificado</option> }
+
+              <option value="WITHDRAWN">Retirada</option>
+              @if (access.platform) { <option value="NOT_REQUIRED">No exigible con el fundamento verificado</option> }
             </select>
           </label>
           @if (result === 'VERIFIED') {
-            @if (type === 'families') {
               <label>Quién autorizó
                 <select name="basis" required [(ngModel)]="basis">
                   <option value="">Selecciona quién autorizó</option>
@@ -64,7 +48,6 @@
                   <option value="CAPABLE_ADOLESCENT">Adolescente con capacidad verificada</option>
                 </select>
               </label>
-            }
             <label>Vigente hasta (hora local)
               <input name="until" type="datetime-local" required [(ngModel)]="until" />
             </label>

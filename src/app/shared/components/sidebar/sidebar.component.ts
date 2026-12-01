@@ -84,9 +84,23 @@ export interface SidebarNavItem {
           <span>Cerrar sesión</span>
         </button>
         @if (accountActions && !examActive()) {
-          <a class="sidebar__nav-item" routerLink="/privacidad">Privacidad</a>
-          <a class="sidebar__nav-item" routerLink="/auth/change-password">Cambiar contraseña</a>
-          <button type="button" class="sidebar__logout" (click)="onLogoutAll.emit()">Cerrar todas las sesiones</button>
+          <button type="button" class="sidebar__logout" (click)="accountDialog.showModal()">
+            <span class="material-icons sidebar__nav-icon" aria-hidden="true">manage_accounts</span>
+            <span>Mi cuenta y seguridad</span>
+          </button>
+          <a class="sidebar__nav-item sidebar__privacy" routerLink="/privacidad">Privacidad</a>
+          <dialog #accountDialog class="account-dialog" aria-labelledby="account-title" (close)="confirmAll.set(false)">
+            <h2 id="account-title">Mi cuenta y seguridad</h2>
+            @if (confirmAll()) {
+              <p>Se cerrarán todas las sesiones de tu cuenta, incluida la de este dispositivo.</p>
+              <button type="button" class="account-dialog__primary" (click)="accountDialog.close(); onLogoutAll.emit()">Cerrar sesión en todos los dispositivos</button>
+              <button type="button" (click)="confirmAll.set(false)">Volver</button>
+            } @else {
+              <a routerLink="/auth/change-password" (click)="accountDialog.close()">Cambiar contraseña</a>
+              <button type="button" (click)="confirmAll.set(true)">Cerrar sesión en todos los dispositivos</button>
+              <button type="button" (click)="accountDialog.close()">Cerrar</button>
+            }
+          </dialog>
         }
       </div>
     </aside>
@@ -107,6 +121,7 @@ export class SidebarComponent {
   private readonly router = inject(Router);
   private readonly currentUrl = signal<string>(this.router.url);
   readonly expanded = signal(false);
+  readonly confirmAll = signal(false);
   protected readonly examActive = inject(ExamSessionService).active;
 
   readonly activeUrl = computed(() => this.currentUrl());

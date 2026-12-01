@@ -82,6 +82,38 @@ describe('initial access with personal terms', () => {
     http.expectNone('/api/agreements/account/versions/4/decisions');
   });
 
+  it('requires independent personal and institutional confirmations and resumes after a version conflict', async () => {
+    const schoolState: AgreementOverview = { ...state(), institutionalPending: true };
+    await start(true, schoolState); password();
+    const schoolCheckbox = () => fixture.nativeElement.querySelector('#accept-school-terms') as HTMLInputElement;
+    expect(schoolCheckbox().checked).toBe(false);
+    check();
+    fixture.componentInstance.onSubmit();
+    http.expectNone('/api/auth/change-temporary-password');
+    schoolCheckbox().click(); fixture.detectChanges();
+    fixture.componentInstance.onSubmit(); changed();
+    const personal = decision();
+    expect(personal.request.body.subjectId).toBe(1);
+    personal.flush({ id: 301 });
+    const school = decision(3);
+    expect(school.request.body.subjectId).toBeNull();
+    school.flush({ message: 'Versión actualizada' }, { status: 409, statusText: 'Conflict' });
+    const current = { ...state(false), institutionalPending: true };
+    current.items[2] = { ...current.items[2], document: { ...current.items[2].document, id: 6, version: 2 } };
+    http.expectOne('/api/agreements/account').flush(current);
+    fixture.detectChanges();
+    expect(schoolCheckbox().checked).toBe(false);
+    expect(fixture.nativeElement.querySelector('#currentPassword')).toBeNull();
+    schoolCheckbox().click(); fixture.detectChanges();
+    fixture.componentInstance.onSubmit();
+    http.expectNone('/api/auth/change-temporary-password');
+    const confirmed = decision(6);
+    expect(confirmed.request.body.requestId).not.toBe(school.request.body.requestId);
+    confirmed.flush({ id: 302 });
+    http.expectOne('/api/agreements/account').flush({ ...current, institutionalPending: false });
+    expect(router.navigate).toHaveBeenCalledExactlyOnceWith(['/dashboard']);
+  });
+
   it('retries a failed acceptance using the same UUID and new session without changing the saved password again', async () => {
     await start(); password(); check(); fixture.componentInstance.onSubmit(); changed();
     const first = decision(); const key = first.request.body.requestId;

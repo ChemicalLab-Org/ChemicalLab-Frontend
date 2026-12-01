@@ -33,6 +33,7 @@ export interface AgreementItem {
 export interface AgreementOverview {
   enabled: boolean;
   globalBlocked: boolean;
+  institutionalPending?: boolean;
   items: AgreementItem[];
 }
 

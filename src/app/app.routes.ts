@@ -1,3 +1,4 @@
+import { platformGuard } from './core/guards/platform.guard';
 import { inject } from '@angular/core';
 import { AuthService } from './core/services/auth.service';
 import { Routes } from '@angular/router';
@@ -208,14 +209,12 @@ export const routes: Routes = [
   {
     path: 'admin/system-status',
     component: SystemStatusComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['ADMINISTRADOR'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/logs',
     component: AdminLogsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['ADMINISTRADOR'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/usage-metrics',
@@ -305,6 +304,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/institutional-subscriptions/institutional-subscriptions.component')
       .then(m => m.InstitutionalSubscriptionsComponent),
     canActivate: [authGuard, temporaryPasswordGuard],
+  },
+  {
+    path: 'plataforma/cortesias',
+    loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
+    data: { module: 'courtesies' },
+  },
+  {
+    path: 'plataforma/usuarios',
+    loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
+    data: { module: 'users' },
   },
   {
     path: 'administracion-institucional',

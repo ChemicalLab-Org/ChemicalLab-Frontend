@@ -1,0 +1,109 @@
+<div class="layout">
+  <app-sidebar [navItems]="nav" [userName]="userName()" [userInitials]="initials()" userRole="Administrador general"
+    [accountActions]="true" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
+  <main class="main management">
+    <header class="heading main__header">
+      <h1 class="main__title">{{ usersModule ? 'Usuarios' : 'Cortesías' }}</h1>
+      @if (!usersModule && !detail() && !action()) {
+        <button type="button" class="control primary" (click)="prepare('GRANT')" [disabled]="loading()">Nueva cortesía</button>
+      }
+    </header>
+    @if (error()) { <p class="feedback feedback--error" role="alert">{{ error() }}</p> }
+    @if (notice()) { <p class="feedback" role="status">{{ notice() }}</p> }
+    @if (usersModule) {
+      <form class="filters" (ngSubmit)="find()">
+        <label>Usuario o nombre <input name="search" [(ngModel)]="search" maxlength="120" /></label>
+        <label>Colegio <input name="school" [(ngModel)]="schoolFilter" maxlength="120" /></label>
+        <button class="control primary" type="submit" [disabled]="loading()">Consultar</button>
+      </form>
+      <div class="sheet table-area">
+        <table>
+          <thead><tr><th>Usuario</th><th>Colegio</th><th>Roles efectivos</th><th>Cuenta</th><th>Pertenencia</th></tr></thead>
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr><th scope="row">{{ user.name }} <span class="muted">· {{ user.username }}</span></th><td>{{ user.school }}</td>
+                <td>{{ roles(user.roles) }}</td><td>{{ user.account_active ? 'Activa' : 'Inactiva' }}</td>
+                <td>{{ user.membership_active ? 'Vigente' : 'Inactiva' }}</td></tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5">Consulta por usuario o colegio para ver resultados.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    } @else if (detail(); as row) {
+      <section class="sheet">
+        <div class="heading"><h2>{{ row.school }}</h2><button class="control" (click)="close()" [disabled]="loading()">Volver a cortesías</button></div>
+        <dl class="facts">
+          <dt>Estado</dt><dd>{{ statuses[row.status] }}</dd>
+          <dt>Inicio</dt><dd>{{ row.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+          <dt>Vencimiento</dt><dd>{{ row.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+          <dt>Duración</dt><dd>{{ duration(row.startsAt, row.endsAt) }}</dd>
+          <dt>Motivo</dt><dd>{{ row.reason }}</dd>
+        </dl>
+        @if (row.status === 'ACTIVE' || row.status === 'SCHEDULED') {
+          <div class="actions">
+            <button class="control" (click)="prepare('EXTEND')" [disabled]="loading()">Ampliar cortesía</button>
+            <button class="control" (click)="prepare('WITHDRAW')" [disabled]="loading()">Retirar cortesía</button>
+          </div>
+        }
+      </section>
+      <section class="sheet">
+        <h3>Historial</h3>
+        <ul class="records">
+          @for (event of history(); track $index) {
+            <li>{{ actions[event.action] }} · {{ event.recordedAt | date:'dd/MM/yyyy HH:mm':'-0500' }} · {{ event.reason }}
+              <div class="muted">{{ event.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }} a {{ event.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</div>
+            </li>
+          } @empty { @if (!loading()) { <li>Sin movimientos disponibles.</li> } }
+        </ul>
+      </section>
+    } @else if (!action()) {
+      <form class="filters" (ngSubmit)="find()">
+        <label>Colegio <input name="search" [(ngModel)]="search" maxlength="120" /></label>
+        <label>Estado <select name="status" [(ngModel)]="statusFilter"><option value="">Todos</option>
+          @for (status of filterOptions; track status) { <option [value]="status">{{ statuses[status] }}</option> }
+        </select></label>
+        <button class="control" type="submit" [disabled]="loading()">Buscar</button>
+      </form>
+      <div class="sheet table-area">
+        <table>
+          <thead><tr><th>Colegio</th><th>Inicio</th><th>Vencimiento</th><th>Duración</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (row of courtesies(); track row.id) {
+              <tr>
+                <th scope="row"><button type="button" class="text-control" (click)="open(row)" [disabled]="loading()">{{ row.school }}</button></th>
+                <td>{{ row.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</td><td>{{ row.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</td>
+                <td>{{ duration(row.startsAt, row.endsAt) }}</td><td><span class="pill">{{ statuses[row.status] }}</span></td>
+              </tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5">No se encontraron cortesías.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    }
+    @if (action(); as current) {
+      <form class="sheet fields" #entry="ngForm" (ngSubmit)="save()">
+        <h2>{{ current === 'GRANT' ? 'Nueva cortesía' : current === 'EXTEND' ? 'Ampliar cortesía' : 'Retirar cortesía' }}</h2>
+        @if (current === 'GRANT') {
+          <div class="filters">
+            <label>Buscar colegio <input name="schoolSearch" [(ngModel)]="schoolSearch" maxlength="120" /></label>
+            <button type="button" class="control" (click)="findSchools()" [disabled]="loading()">Buscar</button>
+          </div>
+          <label>Colegio verificado <select name="school" [(ngModel)]="school" required><option [ngValue]="null">Selecciona un colegio</option>
+            @for (option of schoolOptions(); track option.id) { <option [ngValue]="option.id">{{ option.name }}</option> }
+          </select></label>
+          @if (nextSchool(); as cursor) { <button type="button" class="control" (click)="findSchools(cursor)" [disabled]="loading()">Más colegios</button> }
+          <label>Inicio (hora de Lima) <input type="datetime-local" name="starts" [(ngModel)]="starts" (ngModelChange)="resetEnd()" required /></label>
+        }
+        @if (current !== 'WITHDRAW') {
+          <label>Vencimiento (hora de Lima) <input type="datetime-local" name="ends" [(ngModel)]="ends" required /></label>
+        } @else { <p>La retirada tiene efecto inmediato sobre esta cortesía.</p> }
+        <label>Motivo <textarea name="reason" [(ngModel)]="reason" maxlength="500" required></textarea></label>
+        <div class="actions">
+          <button type="submit" class="control primary" [disabled]="entry.invalid || !reason.trim() || loading()">Confirmar</button>
+          <button type="button" class="control" (click)="action.set(null)" [disabled]="loading()">Cancelar</button>
+        </div>
+      </form>
+    } @else if (!detail() && next() !== null) {
+      <button type="button" class="control" (click)="load(next()!)" [disabled]="loading()">Ver más resultados</button>
+    }
+    @if (loading()) { <p role="status">Consultando…</p> }
+  </main>
+</div>

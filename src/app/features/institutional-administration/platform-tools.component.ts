@@ -1,0 +1,212 @@
+import { DatePipe } from '@angular/common';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
+import { Observable } from 'rxjs';
+import { SidebarComponent } from '../../shared/components/sidebar/sidebar.component';
+import { PLATFORM_NAV_ITEMS } from '../../shared/components/sidebar/platform-nav';
+import { AuthService } from '../../core/services/auth.service';
+import { buildInitials } from '../../shared/utils/display-format.util';
+import { PLATFORM_API, SCHOOL_API, School } from './platform-school.component';
+
+type Status = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'WITHDRAWN';
+type Action = 'GRANT' | 'EXTEND' | 'WITHDRAW';
+interface Courtesy {
+  id: number; grantId: string; institutionId: number; school: string; status: Status;
+  startsAt: string; endsAt: string; reason: string;
+}
+interface History { action: Action; startsAt: string; endsAt: string; reason: string; recordedAt: string }
+interface User {
+  id: number; school: string; name: string; username: string; roles: string;
+  account_active: boolean; membership_active: boolean;
+}
+
+const LIMA = 'America/Lima';
+const OFFSET = '-05:00';
+const MINUTES = 60_000;
+
+@Component({
+  selector: 'app-platform-tools',
+  imports: [DatePipe, FormsModule, SidebarComponent],
+  templateUrl: './platform-tools.html',
+  styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
+})
+export class PlatformToolsComponent implements OnInit {
+  private readonly http = inject(HttpClient);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
+
+  readonly nav = PLATFORM_NAV_ITEMS;
+  readonly userName = computed(() => this.auth.currentUser()?.username ?? '');
+  readonly initials = computed(() => buildInitials(this.userName()));
+  readonly usersModule = this.route.snapshot.data['module'] === 'users';
+  readonly courtesies = signal<Courtesy[]>([]);
+  readonly users = signal<User[]>([]);
+  readonly next = signal<number | null>(null);
+  readonly detail = signal<Courtesy | null>(null);
+  readonly history = signal<History[]>([]);
+  readonly schoolOptions = signal<School[]>([]);
+  readonly nextSchool = signal<number | null>(null);
+  readonly action = signal<Action | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly actions = { GRANT: 'Concedida', EXTEND: 'Ampliada', WITHDRAW: 'Retirada' };
+  readonly statuses: Record<Status, string> = { ACTIVE: 'Activa', SCHEDULED: 'Programada', EXPIRED: 'Vencida', WITHDRAWN: 'Retirada' };
+  readonly filterOptions: Status[] = ['ACTIVE', 'SCHEDULED', 'EXPIRED', 'WITHDRAWN'];
+
+  search = this.route.snapshot.queryParamMap.get('colegio') ?? '';
+  schoolFilter = '';
+  statusFilter = '';
+  schoolSearch = '';
+  school: number | null = null;
+  starts = '';
+  ends = '';
+  reason = '';
+  private filters = new HttpParams();
+  private schoolQuery = '';
+  private pending: { fingerprint: string; id: string } | null = null;
+
+  ngOnInit(): void {
+    if (!this.usersModule) this.find();
+  }
+
+  find(): void {
+    this.filters = new HttpParams().set('search', this.search.trim());
+    if (this.usersModule) this.filters = this.filters.set('school', this.schoolFilter.trim());
+    else if (this.statusFilter) this.filters = this.filters.set('status', this.statusFilter);
+    this.load();
+  }
+
+  load(cursor?: number): void {
+    if (this.usersModule) {
+      const params = cursor ? this.filters.set('after', cursor) : this.filters;
+      this.run(this.http.get<{ items: User[]; nextAfter: number | null }>(PLATFORM_API + '/users/v1', { params }), page => {
+        this.users.update(rows => cursor ? [...rows, ...page.items] : page.items);
+        this.next.set(page.nextAfter);
+      });
+    } else {
+      const params = cursor ? this.filters.set('before', cursor) : this.filters;
+      this.run(this.http.get<{ items: Courtesy[]; nextBefore: number | null }>(PLATFORM_API + '/courtesies/v1', { params }), page => {
+        this.courtesies.update(rows => cursor ? [...rows, ...page.items] : page.items);
+        this.next.set(page.nextBefore);
+      });
+    }
+  }
+
+  open(row: Courtesy): void {
+    this.detail.set(row);
+    this.history.set([]);
+    this.run(this.http.get<History[]>(this.courtesyUrl(row.institutionId) + '/' + row.grantId),
+      history => this.history.set(history));
+  }
+
+  close(): void {
+    this.detail.set(null);
+    this.action.set(null);
+    this.notice.set('');
+    this.load();
+  }
+
+  prepare(action: Action): void {
+    this.action.set(action);
+    this.notice.set('');
+    this.error.set('');
+    this.reason = '';
+    if (action === 'GRANT') {
+      this.starts = this.limaTime(new Date());
+      this.resetEnd();
+      this.school = null;
+      this.schoolSearch = '';
+      this.findSchools();
+    } else {
+      this.ends = this.limaTime(new Date(this.detail()!.endsAt));
+    }
+  }
+
+  resetEnd(): void {
+    if (!this.starts) { this.ends = ''; return; }
+    const [year, month, day] = this.starts.slice(0, 10).split('-').map(Number);
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const nextMonth = new Date(Date.UTC(year, month, Math.min(day, lastDay))).toISOString().slice(0, 10);
+    this.ends = nextMonth + this.starts.slice(10);
+  }
+
+  findSchools(after = 0): void {
+    if (!after) this.schoolQuery = this.schoolSearch.trim();
+    this.run(this.http.get<{ items: School[]; nextAfter: number | null }>(SCHOOL_API,
+      { params: { search: this.schoolQuery, after, verified: true } }), page => {
+      this.schoolOptions.update(rows => after ? [...rows, ...page.items] : page.items);
+      this.nextSchool.set(page.nextAfter);
+    });
+  }
+
+  save(): void {
+    const action = this.action();
+    if (!action) return;
+    const detail = this.detail();
+    const school = action === 'GRANT' ? this.school : detail?.institutionId;
+    if (!school) return;
+    const payload = {
+      action, grantId: action === 'GRANT' ? null : detail?.grantId,
+      startsAt: action === 'GRANT' ? this.starts + ':00' + OFFSET : null,
+      endsAt: action === 'WITHDRAW' ? null : this.ends + ':00' + OFFSET,
+      reason: this.reason.trim(),
+    };
+    const fingerprint = JSON.stringify([school, payload]);
+    if (this.pending?.fingerprint !== fingerprint) this.pending = { fingerprint, id: crypto.randomUUID() };
+    this.run(this.http.post<History & { id: number; grantId: string }>(this.courtesyUrl(school),
+      { ...payload, operationId: this.pending.id }), saved => {
+      this.pending = null;
+      this.action.set(null);
+      this.notice.set('Cortesía registrada.');
+      if (detail) {
+        this.open({ ...detail, ...saved, status: action === 'WITHDRAW' ? 'WITHDRAWN' : detail.status });
+      } else this.load();
+    });
+  }
+
+  duration(start: string, end: string): string {
+    const minutes = Math.round((Date.parse(end) - Date.parse(start)) / MINUTES);
+    const days = Math.floor(minutes / 1440);
+    const hours = Math.floor(minutes % 1440 / 60);
+    const rest = minutes % 60;
+    return [days ? days + ' d' : '', hours ? hours + ' h' : '', rest ? rest + ' min' : ''].filter(Boolean).join(' ');
+  }
+
+  roles(value: string): string {
+    const labels: Record<string, string> = { ADMIN_INSTITUCION: 'Administración escolar', GESTOR_USUARIOS: 'Gestor de usuarios',
+      COORDINADOR_ACADEMICO: 'Coordinador académico', DOCENTE: 'Docente', ESTUDIANTE: 'Alumno' };
+    return value ? value.split(', ').map(role => labels[role] ?? role).join(', ') : 'Sin roles vigentes';
+  }
+
+  logout(all = false): void {
+    this.auth.logout(all);
+    void this.router.navigateByUrl('/auth/login');
+  }
+
+  private limaTime(date: Date): string {
+    return new Intl.DateTimeFormat('sv-SE', {
+      timeZone: LIMA, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+    }).format(date).replace(' ', 'T');
+  }
+
+  private courtesyUrl(school: number): string { return PLATFORM_API + '/institutions/' + school + '/subscription/v1/courtesies'; }
+
+  private run<T>(request: Observable<T>, success: (value: T) => void): void {
+    if (this.loading()) return;
+    this.loading.set(true);
+    this.error.set('');
+    request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: value => { this.loading.set(false); success(value); },
+      error: (failure: HttpErrorResponse) => {
+        this.loading.set(false);
+        this.error.set(failure.error?.message || 'No se pudo completar la consulta. Vuelve a intentarlo.');
+      },
+    });
+  }
+}

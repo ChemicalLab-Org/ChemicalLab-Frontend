@@ -14,7 +14,7 @@ export const agreementsGuard: CanActivateFn = () => {
   const review = router.createUrlTree(['/auth/completar-acceso']);
 
   return agreements.overview().pipe(
-    map((state) => state.globalBlocked ? review : true),
+    map((state) => (state.globalBlocked || state.institutionalPending) ? review : true),
     // Serve the same Angular build while an earlier backend is still running.
     catchError((error: HttpErrorResponse) => of(error.status === 404 ? true : review)),
   );

@@ -14,11 +14,6 @@ import { AgreementText } from '../../core/services/agreements.service';
         @else { <p>{{ block }}</p> }
       }
     </div>
-    <details>
-      <summary>Información de la versión</summary>
-      <p>Huella SHA-256 del texto</p>
-      <code>{{ text().document.sha256 }}</code>
-    </details>
   `,
   styles: `
     :host { display: block; }
@@ -27,10 +22,6 @@ import { AgreementText } from '../../core/services/agreements.service';
     .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; margin-block: 1.5rem 2rem; font-size: .9375rem; }
     .body h3 { margin-block: 1.5rem .5rem; line-height: 1.4; }
     .body p { margin: 0 0 1rem; }
-    details { border-top: 1px solid var(--color-neutral-200); padding-top: 1rem; color: var(--color-neutral-500); font-size: .75rem; }
-    code { overflow-wrap: anywhere; display: block; margin-top: .5rem; }
-    summary { cursor: pointer; width: fit-content; }
-    summary:focus-visible { outline: 2px solid var(--color-primary-600); outline-offset: 4px; }
   `,
 })
 export class AgreementReadingComponent {

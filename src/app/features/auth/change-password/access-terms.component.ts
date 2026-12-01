@@ -26,6 +26,7 @@ export class AccessTermsComponent {
   readonly loading = signal(true);
   readonly error = signal('');
   readonly checked = signal(false);
+  readonly institutionalChecked = signal(false);
   readonly saving = signal(false);
   readonly reading = signal<AgreementDocument | null>(null);
   readonly text = signal<AgreementText | null>(null);
@@ -38,6 +39,12 @@ export class AccessTermsComponent {
       && item.document.institutionId === null && item.currentAction !== 'ACCEPT') ?? [];
   }
 
+  institutional(): AgreementItem[] {
+    if (!this.state()?.institutionalPending) return [];
+    return this.state()!.items.filter(item => item.document.kind === 'INSTITUTIONAL'
+      && item.document.required && item.decisionAuthority === 'INSTITUTION' && item.currentAction !== 'ACCEPT');
+  }
+
   canAccept(): boolean {
     const pending = this.pending();
     return pending.length > 0 && pending.every(item => item.subjectId === this.subject
@@ -46,7 +53,8 @@ export class AccessTermsComponent {
 
   canContinue(): boolean {
     return !this.loading() && !this.error() && !this.saving() && this.state() !== null
-      && (!this.state()!.globalBlocked || (this.canAccept() && this.checked()));
+      && (!this.state()!.globalBlocked || (this.canAccept() && this.checked()))
+      && (!this.state()!.institutionalPending || (this.institutional().length > 0 && this.institutionalChecked()));
   }
 
   notice(): AgreementDocument | undefined {
@@ -57,6 +65,7 @@ export class AccessTermsComponent {
     this.loading.set(true);
     this.error.set('');
     this.checked.set(false);
+    this.institutionalChecked.set(false);
     this.requests.clear();
     this.agreements.overview().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: state => this.receive(state),
@@ -78,9 +87,9 @@ export class AccessTermsComponent {
       if (!this.canContinue() || this.auth.currentUser()?.userId !== this.subject) {
         return throwError(() => new Error('Revisa las condiciones de acceso antes de continuar.'));
       }
-      if (!this.state()!.globalBlocked) return of(this.state()!);
+      if (!this.state()!.globalBlocked && !this.state()!.institutionalPending) return of(this.state()!);
       const token = this.auth.getToken();
-      const pending = this.pending();
+      const pending = [...(this.state()!.globalBlocked ? this.pending() : []), ...this.institutional()];
       this.saving.set(true);
       return from(pending).pipe(
         concatMap(item => {
@@ -95,8 +104,9 @@ export class AccessTermsComponent {
         tap({
           next: state => {
             this.receive(state);
-            if (state.globalBlocked) {
+            if (state.globalBlocked || state.institutionalPending) {
               this.checked.set(false);
+              this.institutionalChecked.set(false);
               throw new Error('Las condiciones se actualizaron. Revísalas antes de continuar.');
             }
           },

@@ -11,6 +11,7 @@ import { SidebarComponent, SidebarNavItem } from '../../shared/components/sideba
 import { AuthService } from '../../core/services/auth.service';
 import { buildInitials } from '../../shared/utils/display-format.util';
 import { PlatformSchoolComponent } from './platform-school.component';
+import { PLATFORM_NAV_ITEMS } from '../../shared/components/sidebar/platform-nav';
 
 type View = 'summary' | 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'ENROLLMENTS' | 'TEACHING' |
   'FACULTIES' | 'activity' | 'audit';
@@ -19,6 +20,7 @@ type Value = string | number | boolean | null;
 type Row = { id: number; name?: string } & Record<string, Value | undefined>;
 interface Page { items: Row[]; nextAfter: number | null }
 interface Access { adopted: boolean; enabled: boolean; platform: boolean }
+interface Permissions { users: boolean; academic: boolean; roles: boolean; library: boolean }
 interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
@@ -32,17 +34,14 @@ export class InstitutionalAdministrationComponent implements OnInit {
   private readonly router = inject(Router);
   readonly userName = computed(() => this.auth.currentUser()?.username ?? '');
   readonly initials = computed(() => buildInitials(this.userName()));
-  readonly platformSchool = signal<Row | null>(null);
-  readonly nav = computed<SidebarNavItem[]>(() => this.access()?.platform ? [
-    { label: 'Colegios', icon: 'domain', route: '/administracion-institucional' },
-    { label: 'Representación y autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
-  ] : [
+  readonly nav = computed<readonly SidebarNavItem[]>(() => this.access()?.platform ? PLATFORM_NAV_ITEMS : [
     { label: 'Mi colegio', icon: 'domain', route: '/administracion-institucional' },
-    { label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
-    { label: 'Suscripción', icon: 'calendar_month', route: '/suscripcion-institucional' },
+    ...(this.permissions()?.roles ? [
+      { label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
+      { label: 'Suscripción', icon: 'calendar_month', route: '/suscripcion-institucional' },
+    ] : []),
   ]);
   private pendingAccount: { fingerprint: string; operationId: string; temporaryPassword: string } | null = null;
-  private pendingSchool: { name: string; operationId: string } | null = null;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reload = new Subject<void>();
@@ -59,7 +58,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
     { key: 'activity', label: 'Actividad' },
     { key: 'audit', label: 'Auditoría' },
   ];
-  readonly roles = ['ESTUDIANTE', 'DOCENTE', 'ADMIN_INSTITUCION'];
+  readonly roles = ['ESTUDIANTE', 'DOCENTE', 'GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO'];
+  readonly roleNames: Record<string, string> = {
+    ESTUDIANTE: 'Alumno', DOCENTE: 'Docente', GESTOR_USUARIOS: 'Gestor de usuarios', COORDINADOR_ACADEMICO: 'Coordinador académico',
+  };
+  readonly permissions = signal<Permissions | null>(null);
   readonly faculties = ['EDIT_DRAFT', 'PUBLISH', 'ASSIGN'];
   readonly columns: Record<View, ReadonlyArray<[string, string]>> = {
     summary: [['members', 'Miembros vigentes'], ['classes', 'Clases vigentes'], ['evaluations', 'Evaluaciones'],
@@ -94,7 +97,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
   editing = false;
   role = 'ESTUDIANTE';
 
-  private get platformUrl(): string { return `${this.root}/platform/institutions/v1`; }
   private get scopeUrl(): string { return `${this.root}/institutions/${this.institution}/administration/v1`; }
 
   refreshAfterAgreement(): void {
@@ -118,11 +120,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.platform = platform;
     this.scopes.set({ items: [], nextAfter: null });
     this.changeScope(null);
-    this.loadScopes();
+    if (!platform) this.loadScopes();
   }
 
   loadScopes(after = 0): void {
-    const url = this.platform ? this.platformUrl : `${this.root}/institution-administration/v1/institutions`;
+    const url = `${this.root}/institution-administration/v1/institutions`;
     this.read(this.http.get<Page>(url, { params: { after } }), result => {
       this.append(this.scopes, result, after);
       if (!this.platform && !after && result.items.length === 1 && result.nextAfter === null) {
@@ -133,7 +135,35 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   changeScope(id: number | null): void {
     this.institution = id;
+    this.permissions.set(null);
     this.changeView('summary');
+    if (id !== null && this.schoolActive()) {
+      this.read(this.http.get<Permissions>(this.scopeUrl + '/permissions'), permissions => {
+        if (this.institution === id) this.permissions.set(permissions);
+      });
+    }
+  }
+
+  showSection(view: View): boolean {
+    const permissions = this.permissions();
+    if (view === 'summary') return true;
+    if (!permissions) return false;
+    if (view === 'activity' || view === 'audit') return permissions.roles;
+    if (view === 'FACULTIES') return permissions.library;
+    return view === 'MEMBERS' ? permissions.users : permissions.academic;
+  }
+
+  canManageMember(row: Row): boolean {
+    const permissions = this.permissions();
+    const roles = String(row['roles'] ?? '');
+    if (!permissions?.users || row['principal'] === true) return false;
+    return permissions.roles || !['ADMIN_INSTITUCION', 'GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO'].some(role => roles.includes(role));
+  }
+
+  recoverMember(row: Row): void {
+    if (window.confirm('Se cerrarán las sesiones de esta cuenta y se emitirá una contraseña temporal.')) {
+      this.issueAccount(this.scopeUrl + '/members/' + row.id + '/temporary-password', { username: '', displayName: '' });
+    }
   }
 
   changeView(view: View): void {
@@ -209,46 +239,36 @@ export class InstitutionalAdministrationComponent implements OnInit {
     const member = { username: value('username'), displayName: value('displayName') };
     let suffix = '';
     let body: object;
-    if (this.platform) {
-      if (this.institution !== null) {
-        this.issueAccount(`${this.platformUrl}/${this.institution}/first-administrator/issue`, member);
+    switch (this.view) {
+      case 'PERIODS':
+        suffix = '/periods';
+        body = { name: value('name'), from: iso('from'), until: iso('until') };
+        break;
+      case 'CLASSES':
+        suffix = '/classes';
+        body = { name: value('name'), code: value('code'), periodId: Number(value('PERIODS')) };
+        break;
+      case 'MEMBERS':
+        const accountRole = value('accountRole');
+        const route = accountRole === 'ESTUDIANTE' ? '/students' : accountRole === 'DOCENTE' ? '/teachers' : '/delegates/' + accountRole;
+        this.issueAccount(this.scopeUrl + route, member);
         return;
-      }
-      const name = value('name').trim();
-      if (this.pendingSchool?.name !== name) this.pendingSchool = { name, operationId: crypto.randomUUID() };
-      body = this.pendingSchool;
-    } else {
-      switch (this.view) {
-        case 'PERIODS':
-          suffix = '/periods';
-          body = { name: value('name'), from: iso('from'), until: iso('until') };
-          break;
-        case 'CLASSES':
-          suffix = '/classes';
-          body = { name: value('name'), code: value('code'), periodId: Number(value('PERIODS')) };
-          break;
-        case 'MEMBERS':
-          this.issueAccount(this.scopeUrl + '/teachers', member);
-          return;
-          break;
-        case 'ENROLLMENTS':
-        case 'TEACHING':
-          suffix = this.view === 'TEACHING' ? '/teaching' : '/enrollments';
-          body = { classId: Number(value('CLASSES')), membershipId: Number(value('MEMBERS')), until: iso('until'),
-            ...(this.view === 'TEACHING' ? { faculty: value('faculty') } : {}) };
-          break;
-        case 'FACULTIES':
-          suffix = `/library/${this.library}/faculties`;
-          body = { resourceId: Number(value('RESOURCES')), membershipId: Number(value('MEMBERS')),
-            faculty: value('faculty'), until: iso('until') };
-          break;
-        default: return;
-      }
+      case 'ENROLLMENTS':
+      case 'TEACHING':
+        suffix = this.view === 'TEACHING' ? '/teaching' : '/enrollments';
+        body = { classId: Number(value('CLASSES')), membershipId: Number(value('MEMBERS')), until: iso('until'),
+          ...(this.view === 'TEACHING' ? { faculty: value('faculty') } : {}) };
+        break;
+      case 'FACULTIES':
+        suffix = `/library/${this.library}/faculties`;
+        body = { resourceId: Number(value('RESOURCES')), membershipId: Number(value('MEMBERS')),
+          faculty: value('faculty'), until: iso('until') };
+        break;
+      default: return;
     }
-    const url = (this.platform ? this.platformUrl : this.scopeUrl) + suffix;
+    const url = this.scopeUrl + suffix;
     this.write(this.http.post<Credentials | { id: number }>(url, body), result => {
       if ('temporaryPassword' in result) this.credentials.set(result);
-      if (this.platform) this.pendingSchool = null;
       this.editing = false;
     });
   }
@@ -279,17 +299,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
     void this.router.navigateByUrl('/auth/login');
   }
 
-  selectFirstAdmin(id: number): void {
-    this.changeScope(id);
-    this.editing = true;
-  }
-
   institutionName(): string | undefined {
     return this.scopes().items.find(row => row.id === this.institution)?.name;
-  }
-
-  institutionState(row: Row): void {
-    this.write(this.http.patch(`${this.platformUrl}/${row.id}/state`, { active: !row['active'] }));
   }
 
   memberState(id: number, state: string): void {
@@ -360,8 +371,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
         next: result => {
           apply?.(result);
           this.reload.next();
-          if (this.platform) this.loadScopes();
-          else this.resetRecords();
+          this.resetRecords();
         },
         error: failure => this.report(failure),
       });

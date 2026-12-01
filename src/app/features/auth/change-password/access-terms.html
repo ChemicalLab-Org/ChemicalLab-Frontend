@@ -17,15 +17,31 @@
           }
         </label>
       </div>
-      @if (notice(); as notice) {
-        <p class="conditions__notice">Conoce cómo tratamos tus datos en el <button class="text-link" type="button" (click)="open(notice, $event)">aviso de privacidad</button>.</p>
-      }
     </div>
   } @else {
     <div class="conditions-error" role="status">
       <p>Tu colegio debe completar la verificación necesaria para esta aceptación. Contacta con su administrador antes de continuar.</p>
     </div>
   }
+}
+
+@if (!loading() && !error() && notice(); as privacyNotice) {
+  <p class="conditions__notice">Conoce cómo tratamos tus datos en el
+    <button class="text-link" type="button" (click)="open(privacyNotice, $event)">aviso de privacidad</button>.
+  </p>
+}
+@if (institutional().length) {
+  <div class="conditions">
+    <div class="conditions__choice">
+      <input id="accept-school-terms" type="checkbox" [checked]="institutionalChecked()" [disabled]="saving()"
+        (change)="institutionalChecked.set($any($event.target).checked)" />
+      <label for="accept-school-terms">Acepto en representación del colegio
+        @for (item of institutional(); track item.document.id; let last = $last) {
+          <button class="text-link" type="button" (click)="open(item.document, $event)">las condiciones de {{ item.document.institutionName }}</button>{{ last ? '.' : ' y ' }}
+        }
+      </label>
+    </div>
+  </div>
 }
 
 <dialog #documentDialog aria-labelledby="access-document-title" (cancel)="$event.preventDefault(); close()">

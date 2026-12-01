@@ -19,7 +19,7 @@ export interface SystemHealth {
   readonly checkedAt: Date;
 }
 
-// Estructura de respuesta del endpoint /api/health del backend
+// Estructura de respuesta del endpoint /api/platform/status/v1 del backend
 interface HealthResponse {
   status?: string;
   backend?: { status?: string; framework?: string };
@@ -32,7 +32,7 @@ export class SystemStatusService {
   private readonly http = inject(HttpClient);
 
   // Usa siempre la URL configurada en el entorno — sin hardcodear localhost ni dominios públicos.
-  private readonly healthUrl = `${environment.apiUrl}/health`;
+  private readonly healthUrl = `${environment.apiUrl}/platform/status/v1`;
 
   checkHealth(): Observable<SystemHealth> {
     const now = new Date();

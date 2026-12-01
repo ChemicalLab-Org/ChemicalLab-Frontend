@@ -420,7 +420,7 @@ export class ChangePasswordComponent implements OnInit {
   }
 
   onTermsLoaded(state: AgreementOverview): void {
-    if (this.route.snapshot.data['onboarding'] === true && !this.passwordStage() && !this.isLoading() && !state.globalBlocked) {
+    if (this.route.snapshot.data['onboarding'] === true && !this.passwordStage() && !this.isLoading() && !state.globalBlocked && !state.institutionalPending) {
       void this.router.navigate(['/dashboard']);
     }
   }

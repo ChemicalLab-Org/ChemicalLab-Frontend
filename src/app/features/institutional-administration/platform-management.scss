@@ -1,0 +1,75 @@
+.management { color: var(--color-neutral-900); }
+.management h2, .management h3 { margin: 0; font-weight: 700; }
+.management h2 { font-size: var(--text-xl); }
+.management h3 { font-size: var(--text-lg); }
+.heading, .actions, .filters { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
+.heading { justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.filters, .school-actions { margin-block: 0 1rem; }
+.sheet {
+  background: var(--color-neutral-0);
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-lg);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1rem;
+  min-width: 0;
+}
+.details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 21rem), 1fr)); gap: 1rem; }
+.details-grid > * { margin: 0; }
+.details-grid { margin-bottom: 1rem; }
+.facts { display: grid; grid-template-columns: minmax(7rem, 1fr) 1.5fr; gap: .55rem 1rem; }
+dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+dt, .muted { color: var(--color-neutral-600); }
+.records { margin-block: .8rem; padding-left: 1.2rem; }
+.records li { padding-block: .3rem; overflow-wrap: anywhere; }
+.fields { max-width: 51rem; display: grid; gap: 1rem; }
+.fields fieldset { border: 0; padding: 0; min-width: 0; display: grid; gap: .7rem; }
+.fields fieldset + fieldset { border-top: 1px solid var(--color-neutral-100); padding-top: 1rem; }
+.fields legend { font-weight: 700; margin-bottom: .6rem; }
+.fields p { margin: 0; color: var(--color-neutral-700); }
+.management label { display: grid; gap: .35rem; margin: 0; font-weight: 600; font-size: .9rem; }
+.management .choice { display: flex; align-items: baseline; gap: .6rem; }
+.management input, .management select, .management textarea {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-md);
+  padding: .55rem .75rem;
+  background: var(--color-neutral-0);
+  color: var(--color-neutral-900);
+  font: inherit;
+}
+.management input[type=checkbox] { accent-color: var(--color-primary-700); }
+.management textarea { min-height: 4rem; }
+.control, .text-control {
+  border: 1px solid var(--color-neutral-200);
+  border-radius: var(--radius-md);
+  padding: .55rem .8rem;
+  background: var(--color-neutral-0);
+  color: var(--color-neutral-900);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.control.primary { background: var(--color-primary-700); color: white; border-color: var(--color-primary-700); }
+.control:disabled, .text-control:disabled { opacity: .55; cursor: default; }
+.text-control { padding: 0; border: 0; background: transparent; text-align: left; color: var(--color-primary-800); text-decoration: underline; text-underline-offset: .18em; }
+.pill { display: inline-block; border-radius: 1rem; padding: .22rem .62rem; background: var(--color-primary-50); color: var(--color-primary-800); font-size: .82rem; }
+.feedback { border-radius: var(--radius-md); padding: .85rem 1rem; margin: 0 0 1rem; background: var(--color-primary-50); }
+.feedback--error { background: #fff0ef; color: #782323; }
+.feedback .control { margin: .35rem .35rem 0 0; }
+.feedback code { overflow-wrap: anywhere; }
+.table-area { overflow: auto; padding: 0; }
+.management table { width: 100%; border-collapse: collapse; text-align: left; }
+.management th, .management td { padding: .82rem .95rem; border-bottom: 1px solid var(--color-neutral-100); vertical-align: top; }
+.management thead th { background: var(--color-neutral-50); white-space: nowrap; }
+.management tr:last-child td, .management tbody tr:last-child th { border-bottom: 0; }
+@media (max-width: 700px) {
+  .management .heading { align-items: start; }
+  .management .sheet { padding: .85rem; }
+  .management .table-area { padding: 0; }
+}
+
+@media (max-width: 700px) {
+  .layout { flex-direction: column; height: auto; min-height: 100dvh; overflow: visible; }
+  .layout .main { width: 100%; padding: 1rem; min-width: 0; overflow: visible; }
+}
