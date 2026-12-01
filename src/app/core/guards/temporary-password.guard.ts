@@ -7,7 +7,7 @@ export const temporaryPasswordGuard: CanActivateFn = () => {
   const router = inject(Router);
 
   if (authService.requiresPasswordChange()) {
-    router.navigate(['/auth/change-password']);
+    router.navigate(['/auth/completar-acceso']);
     return false;
   }
 

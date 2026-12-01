@@ -179,7 +179,7 @@ export abstract class EvaluationView {
         this.busy.set(false);
         if (failure.status === 403) {
           if (failure.error?.code === 'ACADEMIC_AUTHORIZATION_REQUIRED' || failure.error?.code === 'AGREEMENTS_REQUIRED') {
-            this.error.set('Consulta Mis acuerdos y privacidad para conocer la condición pendiente en este colegio.');
+            this.error.set('Este colegio tiene una condición de acceso pendiente. Contacta con su administrador. Puedes seleccionar otro colegio disponible.');
           } else {
             this.error.set(forbidden ?? 'El permiso, el estado o la ventana académica ya no permiten esta operación.');
           }

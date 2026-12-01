@@ -7,6 +7,9 @@
         <a routerLink="/contenidos-institucionales">Contenidos</a>
         <a routerLink="/pizarras-institucionales">Pizarras</a>
         <a routerLink="/suscripcion-institucional" [queryParams]="{ institucion: institution }">Suscripción</a>
+        @if (access()?.platform || scopes().items.length) {
+          <a routerLink="/administracion-institucional/autorizaciones">Representación y autorizaciones</a>
+        }
       </nav>
     </div>
     @if (access()?.platform) {
@@ -77,6 +80,14 @@
           </div>
         } @else if (!error()) { <p>No hay instituciones asignadas para administrar.</p> }
         @if (institution !== null) {
+          <details class="school-documents" (toggle)="showingAgreements.set($any($event.target).open)">
+            <summary>Contrato y autorizaciones del colegio</summary>
+            @if (showingAgreements()) {
+              @for (school of [institution]; track school) {
+                <app-institutional-agreements [institutionId]="school" (changed)="refreshAfterAgreement()" />
+              }
+            }
+          </details>
           <nav aria-label="Secciones administrativas" class="sections">
             @for (section of sections; track section.key) {
               <button type="button" [class.selected]="view === section.key" [attr.aria-pressed]="view === section.key"

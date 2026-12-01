@@ -14,6 +14,8 @@ import { ChangePasswordComponent } from '../../features/auth/change-password/cha
 import { TeacherPasswordsComponent } from '../../features/teacher/passwords/teacher-passwords.component';
 import { StudentResponse } from '../../shared/models';
 import { passwordPolicyValidator } from '../../shared/utils/password-policy';
+import { AgreementsService } from './agreements.service';
+import { of } from 'rxjs';
 
 describe('T04 password policy and retry flows', () => {
   let auth: AuthService;
@@ -23,7 +25,8 @@ describe('T04 password policy and retry flows', () => {
   beforeEach(() => {
     sessionStorage.clear();
     TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([authInterceptor])),
-      provideHttpClientTesting(), provideRouter([])] });
+      provideHttpClientTesting(), provideRouter([]),
+      { provide: AgreementsService, useValue: { overview: () => of({ enabled: false, globalBlocked: false, items: [] }) } }] });
     auth = TestBed.inject(AuthService);
     http = TestBed.inject(HttpTestingController);
     client = TestBed.inject(HttpClient);
@@ -72,7 +75,7 @@ describe('T04 password policy and retry flows', () => {
     expect(fixture.nativeElement.querySelector('button[type="submit"]').disabled).toBe(false);
     fixture.componentInstance.onSubmit();
     http.expectOne(`${base}/auth/login`).flush({ token:'fixture-token', role:'ESTUDIANTE', active:true, temporaryPassword:true });
-    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/auth/change-password']);
+    expect(TestBed.inject(Router).navigate).toHaveBeenCalledWith(['/auth/completar-acceso']);
   });
 
   it('keeps the session and password form through 429 then renews normally', async () => {
@@ -125,7 +128,7 @@ describe('T04 password policy and retry flows', () => {
 
     client.get(schoolB).subscribe({ error: () => {} });
     http.expectOne(schoolB).flush({ code: 'AGREEMENTS_REQUIRED' }, { status: 403, statusText: 'Forbidden' });
-    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/mi-cuenta/acuerdos');
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/auth/completar-acceso');
   });
 
   it('associates login countdown and messages with the current identifier only', async () => {

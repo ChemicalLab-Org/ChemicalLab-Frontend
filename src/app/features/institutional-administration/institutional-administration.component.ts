@@ -5,6 +5,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { InstitutionalAgreementsComponent } from '../agreements/institutional-agreements.component';
 
 type View = 'summary' | 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'ENROLLMENTS' | 'TEACHING' |
   'FACULTIES' | 'activity' | 'audit';
@@ -17,7 +18,7 @@ interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, InstitutionalAgreementsComponent],
   templateUrl: './institutional-administration.component.html',
   styleUrl: './institutional-administration.component.scss',
 })
@@ -64,6 +65,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
   readonly credentials = signal<Credentials | null>(null);
   readonly writing = signal(false);
   readonly busy = signal(false);
+  readonly showingAgreements = signal(false);
   platform = false;
   institution: number | null = null;
   view: View = 'summary';
@@ -74,6 +76,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   private get platformUrl(): string { return `${this.root}/platform/institutions/v1`; }
   private get scopeUrl(): string { return `${this.root}/institutions/${this.institution}/administration/v1`; }
+
+  refreshAfterAgreement(): void {
+    this.error.set('');
+    if (this.institution !== null) this.resetRecords();
+  }
 
   ngOnInit(): void {
     this.http.get<Access>(`${this.root}/institution-administration/v1/access`)

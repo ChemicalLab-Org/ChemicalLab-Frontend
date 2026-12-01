@@ -4,6 +4,29 @@
   font-family: var(--font-sans);
 }
 
+.access-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  padding: .25rem 0;
+
+  a, a:visited {
+    color: var(--color-primary-700);
+    font-size: .8125rem;
+    font-weight: 600;
+    line-height: 1.5;
+    text-decoration: none;
+    padding-block: .375rem;
+    border-radius: .25rem;
+    &:hover { text-decoration: underline; text-underline-offset: .2em; }
+    &:focus-visible { outline: 2px solid var(--color-primary-500); outline-offset: 4px; }
+  }
+}
+
+
+
 .login {
   display: grid;
   grid-template-columns: 45% 55%;
@@ -437,3 +460,5 @@ form {
     place-items: center;
   }
 }
+
+@media (max-width: 520px) { .login__form-wrap { padding: 2rem 1.25rem; } }

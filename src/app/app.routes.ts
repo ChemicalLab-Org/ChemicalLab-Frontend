@@ -1,10 +1,9 @@
 import { Routes } from '@angular/router';
-import { agreementsGuard } from './core/guards/agreements.guard';
+import { agreementsGuard, passwordChangeEntryGuard } from './core/guards/agreements.guard';
 import { institutionalContentGuard } from './core/guards/institutional-content.guard';
 import { institutionalWhiteboardGuard } from './core/guards/institutional-whiteboard.guard';
 import { authGuard, temporaryPasswordGuard, roleGuard, examActiveGuard } from './core/guards';
 import { LoginComponent } from './features/auth/login/login.component';
-import { ChangePasswordComponent } from './features/auth/change-password/change-password.component';
 import { AccessDeniedComponent } from './features/auth/access-denied/access-denied.component';
 import { RoleRedirectComponent } from './features/auth/role-redirect/role-redirect.component';
 import { StudentDashboardComponent } from './features/student-dashboard/student-dashboard.component';
@@ -29,6 +28,8 @@ import { NotFoundComponent } from './features/not-found/not-found.component';
 
 const agreementDocuments = () => import('./features/agreements/agreement-documents.component')
   .then((module) => module.AgreementDocumentsComponent);
+const accessSetup = () => import('./features/auth/change-password/change-password.component')
+  .then(module => module.ChangePasswordComponent);
 
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
@@ -43,14 +44,20 @@ export const routes: Routes = [
   },
   { path: 'acuerdos', loadComponent: agreementDocuments },
   { path: 'acuerdos/:id', loadComponent: agreementDocuments },
+  { path: 'terminos', title: 'Términos de uso | ChemicalLab', loadComponent: agreementDocuments, data: { kind: 'TERMS' } },
+  { path: 'privacidad', title: 'Privacidad | ChemicalLab', loadComponent: agreementDocuments, data: { kind: 'NOTICE' } },
   {
     path: 'mi-cuenta/acuerdos',
-    canActivate: [authGuard],
-    loadComponent: () => import('./features/agreements/agreement-account.component')
-      .then((module) => module.AgreementAccountComponent),
+    redirectTo: 'auth/completar-acceso',
+    pathMatch: 'full',
   },
   {
     path: 'mi-cuenta/acuerdos/revisiones',
+    redirectTo: 'administracion-institucional/autorizaciones',
+    pathMatch: 'full',
+  },
+  {
+    path: 'administracion-institucional/autorizaciones',
     canActivate: [authGuard, agreementsGuard],
     loadComponent: () => import('./features/agreements/agreement-reviews.component')
       .then((module) => module.AgreementReviewsComponent),
@@ -62,9 +69,23 @@ export const routes: Routes = [
     data: { private: true },
   },
   {
-    path: 'auth/change-password',
-    component: ChangePasswordComponent,
+    path: 'mi-cuenta/autorizaciones',
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
+    data: { personalConsents: true },
+    loadComponent: () => import('./features/agreements/institutional-agreements.component')
+      .then(module => module.InstitutionalAgreementsComponent),
+  },
+  {
+    path: 'auth/completar-acceso',
+    loadComponent: accessSetup,
     canActivate: [authGuard],
+    data: { onboarding: true },
+    title: 'Completa tu acceso | ChemicalLab',
+  },
+  {
+    path: 'auth/change-password',
+    loadComponent: accessSetup,
+    canActivate: [authGuard, passwordChangeEntryGuard],
   },
   { path: 'auth/access-denied', component: AccessDeniedComponent },
   { path: 'forbidden', component: AccessDeniedComponent },

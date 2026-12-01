@@ -1,0 +1,42 @@
+@if (loading()) {
+  <p class="conditions-status" role="status">Preparando las condiciones de acceso…</p>
+} @else if (error()) {
+  <div class="conditions-error" role="alert">
+    <p>{{ error() }}</p>
+    <button type="button" (click)="load()">Volver a consultar</button>
+  </div>
+} @else if (state()?.globalBlocked) {
+  @if (canAccept()) {
+    <div class="conditions">
+      <div class="conditions__choice">
+        <input id="accept-access-terms" type="checkbox" [checked]="checked()" [disabled]="saving()"
+          (change)="checked.set($any($event.target).checked)" />
+        <label for="accept-access-terms">He leído y acepto
+          @for (item of pending(); track item.document.id; let last = $last) {
+            <button class="text-link" type="button" (click)="open(item.document, $event)">{{ pending().length === 1 ? 'los términos de uso' : item.document.title }}</button>{{ last ? '.' : ' y ' }}
+          }
+        </label>
+      </div>
+      @if (notice(); as notice) {
+        <p class="conditions__notice">Conoce cómo tratamos tus datos en el <button class="text-link" type="button" (click)="open(notice, $event)">aviso de privacidad</button>.</p>
+      }
+    </div>
+  } @else {
+    <div class="conditions-error" role="status">
+      <p>Tu colegio debe completar la verificación necesaria para esta aceptación. Contacta con su administrador antes de continuar.</p>
+    </div>
+  }
+}
+
+<dialog #documentDialog aria-labelledby="access-document-title" (cancel)="$event.preventDefault(); close()">
+  <div class="document-header">
+    <h2 id="access-document-title">{{ reading()?.title }}</h2>
+    <button class="document-close" type="button" (click)="close()" aria-label="Cerrar documento">✕</button>
+  </div>
+  <div class="document-body">
+    @if (text(); as loaded) { <app-agreement-reading [text]="loaded" /> }
+    @else if (readingError()) { <p role="alert">{{ readingError() }}</p> }
+    @else { <p role="status">Cargando documento…</p> }
+  </div>
+  <footer><button type="button" class="document-return" (click)="close()">Volver al formulario</button></footer>
+</dialog>

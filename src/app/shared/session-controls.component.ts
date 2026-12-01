@@ -8,7 +8,8 @@ import { AuthService } from '../core/services/auth.service';
   template: `
     @if (auth.isAuthenticated()) {
       <nav aria-label="Seguridad de la cuenta">
-        <a routerLink="/mi-cuenta/acuerdos">Mis acuerdos y privacidad</a>
+        @if (!isSetup()) {
+          <a routerLink="/privacidad">Privacidad</a>
         @if (auth.currentUser()?.role === 'ESTUDIANTE' && !auth.currentUser()?.institutionalInstallation && !auth.requiresPasswordChange()) {
           <a routerLink="/evaluations/results">Mis resultados</a>
         }
@@ -16,6 +17,7 @@ import { AuthService } from '../core/services/auth.service';
           <a routerLink="/administracion-institucional">Administración institucional</a>
         }
         <a routerLink="/auth/change-password">Cambiar contraseña</a>
+        }
         <button type="button" (click)="logout(false)">Cerrar sesión</button>
         <button type="button" (click)="logout(true)">Cerrar todas las sesiones</button>
       </nav>
@@ -35,6 +37,9 @@ import { AuthService } from '../core/services/auth.service';
 export class SessionControlsComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  isSetup(): boolean {
+    return this.auth.requiresPasswordChange() || this.router.url.startsWith('/auth/completar-acceso') || this.router.url.startsWith('/auth/change-password');
+  }
   logout(all: boolean): void {
     this.auth.logout(all);
     void this.router.navigateByUrl('/auth/login');

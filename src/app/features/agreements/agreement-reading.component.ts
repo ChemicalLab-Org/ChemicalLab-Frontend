@@ -6,18 +6,24 @@ import { AgreementText } from '../../core/services/agreements.service';
   selector: 'app-agreement-reading',
   imports: [DatePipe],
   template: `
-    <p>Versión {{ text().document.version }} · Publicada el {{ text().document.publishedAt | date:'dd/MM/yyyy' }}</p>
-    <p>{{ text().document.changeSummary }}</p>
+    <p class="document-meta">Actualizado el {{ text().document.publishedAt | date:'dd/MM/yyyy' }} · Versión {{ text().document.version }}</p>
+    <p class="document-summary">{{ text().document.changeSummary }}</p>
     <div class="body">{{ text().body }}</div>
     <details>
-      <summary>Huella SHA-256 del texto</summary>
+      <summary>Información de la versión</summary>
+      <p>Huella SHA-256 del texto</p>
       <code>{{ text().document.sha256 }}</code>
     </details>
   `,
   styles: `
-    .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; margin-bottom: 1rem; }
-    code { overflow-wrap: anywhere; }
-    summary { cursor: pointer; }
+    :host { display: block; }
+    .document-meta { color: var(--color-neutral-500); font-size: .8125rem; margin: 0 0 1.25rem; }
+    .document-summary { color: var(--color-neutral-600); line-height: 1.6; }
+    .body { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.85; margin-block: 1.5rem 2rem; font-size: .9375rem; }
+    details { border-top: 1px solid var(--color-neutral-200); padding-top: 1rem; color: var(--color-neutral-500); font-size: .75rem; }
+    code { overflow-wrap: anywhere; display: block; margin-top: .5rem; }
+    summary { cursor: pointer; width: fit-content; }
+    summary:focus-visible { outline: 2px solid var(--color-primary-600); outline-offset: 4px; }
   `,
 })
 export class AgreementReadingComponent {

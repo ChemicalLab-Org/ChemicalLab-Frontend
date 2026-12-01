@@ -11,6 +11,8 @@ import { UserRole, AuthResponse } from '../../shared/models';
 import { SessionControlsComponent } from '../../shared/session-controls.component';
 import { environment } from '../../../environments/environment';
 import { ChangePasswordComponent } from '../../features/auth/change-password/change-password.component';
+import { AgreementsService } from './agreements.service';
+import { of } from 'rxjs';
 
 describe('T02 persisted authentication client', () => {
   let auth: AuthService;
@@ -30,6 +32,7 @@ describe('T02 persisted authentication client', () => {
     sessionStorage.clear(); localStorage.clear();
     TestBed.configureTestingModule({ providers: [
       provideHttpClient(withInterceptors([authInterceptor])), provideHttpClientTesting(), provideRouter([]),
+      { provide: AgreementsService, useValue: { overview: () => of({ enabled: false, globalBlocked: false, items: [] }) } },
     ] });
     auth = TestBed.inject(AuthService);
     client = TestBed.inject(HttpClient);
@@ -145,7 +148,7 @@ describe('T02 persisted authentication client', () => {
       const old = login(role, true);
       const guardNavigation = vi.spyOn(router, 'navigate').mockResolvedValue(true);
       expect(TestBed.runInInjectionContext(() => temporaryPasswordGuard({} as never, {} as never))).toBe(false);
-      expect(guardNavigation).toHaveBeenCalledWith(['/auth/change-password']);
+      expect(guardNavigation).toHaveBeenCalledWith(['/auth/completar-acceso']);
       const replacement = token('replacement');
       auth.changePassword({ currentPassword: 'Fictitious123', newPassword: 'NewFixture123', confirmPassword: 'NewFixture123' }).subscribe();
       const request = http.expectOne(`${base}/auth/change-temporary-password`);
@@ -217,7 +220,7 @@ describe('T02 persisted authentication client', () => {
     http.match(`${base}/concepts/teacher`).forEach(r => r.flush({ code: 'PASSWORD_CHANGE_REQUIRED' }, { status: 403, statusText: 'Forbidden' }));
     expect(auth.getToken()).toBe(old.token);
     expect(auth.requiresPasswordChange()).toBe(true);
-    expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/change-password');
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('/auth/completar-acceso');
     expect(cleanup).toHaveBeenCalledOnce();
     http.expectNone(`${base}/auth/logout`);
   });

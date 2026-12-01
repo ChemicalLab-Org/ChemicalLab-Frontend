@@ -25,3 +25,7 @@ th { background:#edf5f6; }
 dt, .footnote { font-size:.92rem; }
 dd { margin:.35rem 0 0; font-weight:650; }
 .totals dd { font-size:1.5rem; }
+
+.school-documents { margin-block: 1rem; padding: 1rem 1.25rem; border: 1px solid #dce8e2; border-radius: 12px; background: #fff; }
+.school-documents > summary { cursor: pointer; color: var(--color-primary-800); font-size: .875rem; font-weight: 600; }
+.school-documents > summary:focus-visible { outline: 2px solid var(--color-primary-600); outline-offset: 4px; }

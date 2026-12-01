@@ -14,11 +14,15 @@ export class RoleRedirectComponent implements OnInit {
   ngOnInit(): void {
     const role = this.authService.currentRole();
     if (this.authService.requiresPasswordChange()) {
-      void this.router.navigateByUrl('/auth/change-password');
+      void this.router.navigateByUrl('/auth/completar-acceso');
       return;
     }
     if (role === 'INSTITUCIONAL' || (role === 'ADMINISTRADOR' && this.authService.currentUser()?.institutionalInstallation)) {
       void this.router.navigateByUrl('/administracion-institucional');
+      return;
+    }
+    if (this.authService.currentUser()?.institutionalInstallation && (role === 'DOCENTE' || role === 'ESTUDIANTE')) {
+      void this.router.navigateByUrl('/evaluaciones-institucionales');
       return;
     }
     switch (role) {
