@@ -1,11 +1,16 @@
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { InstitutionalAgreementsComponent } from '../agreements/institutional-agreements.component';
+
+import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
+import { AuthService } from '../../core/services/auth.service';
+import { buildInitials } from '../../shared/utils/display-format.util';
+import { PlatformSchoolComponent } from './platform-school.component';
 
 type View = 'summary' | 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'ENROLLMENTS' | 'TEACHING' |
   'FACULTIES' | 'activity' | 'audit';
@@ -18,11 +23,26 @@ interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [FormsModule, RouterLink, InstitutionalAgreementsComponent],
+  imports: [FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
-  styleUrl: './institutional-administration.component.scss',
+  styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
 })
 export class InstitutionalAdministrationComponent implements OnInit {
+  private readonly auth = inject(AuthService);
+  private readonly router = inject(Router);
+  readonly userName = computed(() => this.auth.currentUser()?.username ?? '');
+  readonly initials = computed(() => buildInitials(this.userName()));
+  readonly platformSchool = signal<Row | null>(null);
+  readonly nav = computed<SidebarNavItem[]>(() => this.access()?.platform ? [
+    { label: 'Colegios', icon: 'domain', route: '/administracion-institucional' },
+    { label: 'Representación y autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
+  ] : [
+    { label: 'Mi colegio', icon: 'domain', route: '/administracion-institucional' },
+    { label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
+    { label: 'Suscripción', icon: 'calendar_month', route: '/suscripcion-institucional' },
+  ]);
+  private pendingAccount: { fingerprint: string; operationId: string; temporaryPassword: string } | null = null;
+  private pendingSchool: { name: string; operationId: string } | null = null;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reload = new Subject<void>();
@@ -103,7 +123,12 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   loadScopes(after = 0): void {
     const url = this.platform ? this.platformUrl : `${this.root}/institution-administration/v1/institutions`;
-    this.read(this.http.get<Page>(url, { params: { after } }), result => this.append(this.scopes, result, after));
+    this.read(this.http.get<Page>(url, { params: { after } }), result => {
+      this.append(this.scopes, result, after);
+      if (!this.platform && !after && result.items.length === 1 && result.nextAfter === null) {
+        this.changeScope(result.items[0].id);
+      }
+    });
   }
 
   changeScope(id: number | null): void {
@@ -130,7 +155,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.page.set({ items: [], nextAfter: null });
     this.totals.set({});
     this.choices.set({});
-    if (this.institution !== null && !this.platform) this.loadRecords();
+    if (this.institution !== null && !this.platform && this.schoolActive()) this.loadRecords();
   }
 
   loadRecords(after = 0): void {
@@ -185,8 +210,13 @@ export class InstitutionalAdministrationComponent implements OnInit {
     let suffix = '';
     let body: object;
     if (this.platform) {
-      suffix = this.institution === null ? '' : `/${this.institution}/first-administrator`;
-      body = this.institution === null ? { name: value('name') } : member;
+      if (this.institution !== null) {
+        this.issueAccount(`${this.platformUrl}/${this.institution}/first-administrator/issue`, member);
+        return;
+      }
+      const name = value('name').trim();
+      if (this.pendingSchool?.name !== name) this.pendingSchool = { name, operationId: crypto.randomUUID() };
+      body = this.pendingSchool;
     } else {
       switch (this.view) {
         case 'PERIODS':
@@ -198,8 +228,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
           body = { name: value('name'), code: value('code'), periodId: Number(value('PERIODS')) };
           break;
         case 'MEMBERS':
-          suffix = '/members';
-          body = member;
+          this.issueAccount(this.scopeUrl + '/teachers', member);
+          return;
           break;
         case 'ENROLLMENTS':
         case 'TEACHING':
@@ -218,8 +248,35 @@ export class InstitutionalAdministrationComponent implements OnInit {
     const url = (this.platform ? this.platformUrl : this.scopeUrl) + suffix;
     this.write(this.http.post<Credentials | { id: number }>(url, body), result => {
       if ('temporaryPassword' in result) this.credentials.set(result);
+      if (this.platform) this.pendingSchool = null;
       this.editing = false;
     });
+  }
+
+  private issueAccount(url: string, member: { username: string; displayName: string }): void {
+    const fingerprint = JSON.stringify({ url, ...member });
+    if (this.pendingAccount?.fingerprint !== fingerprint) {
+      this.pendingAccount = { fingerprint, operationId: crypto.randomUUID(),
+        temporaryPassword: Array.from(crypto.getRandomValues(new Uint8Array(18)),
+          byte => byte.toString(16).padStart(2, '0')).join('') };
+    }
+    const pending = this.pendingAccount;
+    this.write(this.http.post<{ username: string }>(url, {
+      ...member, operationId: pending.operationId, temporaryPassword: pending.temporaryPassword,
+    }), result => {
+      this.credentials.set({ username: result.username, temporaryPassword: pending.temporaryPassword });
+      this.pendingAccount = null;
+      this.editing = false;
+    });
+  }
+
+  schoolActive(): boolean {
+    return this.scopes().items.find(row => row.id === this.institution)?.['active'] === true;
+  }
+
+  logout(all = false): void {
+    this.auth.logout(all);
+    void this.router.navigateByUrl('/auth/login');
   }
 
   selectFirstAdmin(id: number): void {
@@ -312,7 +369,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   private report(failure: HttpErrorResponse): void {
     this.error.set(failure.error?.message ?? 'No se pudo completar la operación.');
-    if (failure.status === 403) {
+    if (failure.status === 403 && this.schoolActive()) {
       this.page.set({ items: [], nextAfter: null });
       this.totals.set({});
       this.choices.set({});

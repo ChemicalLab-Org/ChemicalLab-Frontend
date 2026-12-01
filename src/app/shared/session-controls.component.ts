@@ -6,15 +6,12 @@ import { AuthService } from '../core/services/auth.service';
   selector: 'app-session-controls',
   imports: [RouterLink],
   template: `
-    @if (auth.isAuthenticated()) {
+    @if (auth.isAuthenticated() && !hasAccountSidebar()) {
       <nav aria-label="Seguridad de la cuenta">
         @if (!isSetup()) {
           <a routerLink="/privacidad">Privacidad</a>
         @if (auth.currentUser()?.role === 'ESTUDIANTE' && !auth.currentUser()?.institutionalInstallation && !auth.requiresPasswordChange()) {
           <a routerLink="/evaluations/results">Mis resultados</a>
-        }
-        @if (auth.currentUser()?.institutionalInstallation && !auth.requiresPasswordChange()) {
-          <a routerLink="/administracion-institucional">Administración institucional</a>
         }
         <a routerLink="/auth/change-password">Cambiar contraseña</a>
         }
@@ -31,12 +28,20 @@ import { AuthService } from '../core/services/auth.service';
     nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; padding: 1rem; }
     a, button { font: inherit; color: inherit; background: white; border: 1px solid #9caebc;
       border-radius: .4rem; padding: .6rem .9rem; cursor: pointer; }
-    p { margin: 0; padding: 1rem; text-align: center; }
+    p { position: fixed; z-index: 30; inset: auto 1rem 1rem auto; margin: 0; padding: .8rem 1rem;
+      max-width: min(24rem, calc(100vw - 2rem)); border: 1px solid #9caebc; border-radius: .5rem;
+      background: white; box-shadow: 0 4px 18px #16334a26; }
   `,
 })
 export class SessionControlsComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  hasAccountSidebar(): boolean {
+    if (!this.auth.currentUser()?.institutionalInstallation) return false;
+    const url = this.router.url.split('?')[0];
+    return url === '/administracion-institucional' || url === '/teacher-dashboard' || url.startsWith('/docencia/');
+  }
+
   isSetup(): boolean {
     return this.auth.requiresPasswordChange() || this.router.url.startsWith('/auth/completar-acceso') || this.router.url.startsWith('/auth/change-password');
   }

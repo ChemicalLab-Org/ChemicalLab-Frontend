@@ -13,6 +13,7 @@ import {
 })
 export class InstitutionalTeacherComponent extends EvaluationView implements OnInit {
   readonly scope = input.required<ClassChoice>();
+  readonly initialTab = input<'revisions' | 'attempts'>('revisions');
   readonly tab = signal<'revisions' | 'attempts'>('revisions');
   readonly revisions = signal<Page<RevisionRow> | null>(null);
   readonly attempts = signal<Page<AttemptRow> | null>(null);
@@ -29,7 +30,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   dueAt = '';
   gradeFields: Record<number, { score: number | null; feedback: string }> = {};
 
-  ngOnInit(): void { this.loadRevisions(); }
+  ngOnInit(): void { this.switchTab(this.initialTab()); }
 
   switchTab(tab: 'revisions' | 'attempts'): void {
     this.clearRestricted();

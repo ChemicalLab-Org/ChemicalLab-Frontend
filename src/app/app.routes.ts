@@ -1,3 +1,5 @@
+import { inject } from '@angular/core';
+import { AuthService } from './core/services/auth.service';
 import { Routes } from '@angular/router';
 import { agreementsGuard, passwordChangeEntryGuard } from './core/guards/agreements.guard';
 import { institutionalContentGuard } from './core/guards/institutional-content.guard';
@@ -7,7 +9,9 @@ import { LoginComponent } from './features/auth/login/login.component';
 import { AccessDeniedComponent } from './features/auth/access-denied/access-denied.component';
 import { RoleRedirectComponent } from './features/auth/role-redirect/role-redirect.component';
 import { StudentDashboardComponent } from './features/student-dashboard/student-dashboard.component';
-import { TeacherDashboardComponent } from './features/teacher-dashboard/teacher-dashboard.component';
+import type { InstitutionalEvaluationsComponent } from './features/institutional-evaluations/institutional-evaluations.component';
+import type { TeacherDashboardComponent } from './features/teacher-dashboard/teacher-dashboard.component';
+import { teacherAccessGuard } from './core/guards/teacher-access.guard';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
 import { TeacherStudentsComponent } from './features/teacher/students/teacher-students.component';
 import { TeacherPasswordsComponent } from './features/teacher/passwords/teacher-passwords.component';
@@ -30,6 +34,17 @@ const agreementDocuments = () => import('./features/agreements/agreement-documen
   .then((module) => module.AgreementDocumentsComponent);
 const accessSetup = () => import('./features/auth/change-password/change-password.component')
   .then(module => module.ChangePasswordComponent);
+
+const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dashboard.component')
+  .then(module => module.TeacherDashboardComponent);
+const teacherRoutes: Routes = [
+  ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
+  ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
+].map(([path, teacherSection]) => ({
+  path, loadComponent: teacherDashboard, data: { teacherSection },
+  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherAccessGuard],
+  canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
+}));
 
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
@@ -103,12 +118,7 @@ export const routes: Routes = [
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
     data: { roles: ['ESTUDIANTE'] },
   },
-  {
-    path: 'teacher-dashboard',
-    component: TeacherDashboardComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
-  },
+  ...teacherRoutes,
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
@@ -306,6 +316,7 @@ export const routes: Routes = [
     path: 'evaluaciones-institucionales',
     loadComponent: () => import('./features/institutional-evaluations/institutional-evaluations.component')
       .then(m => m.InstitutionalEvaluationsComponent),
+    canDeactivate: [(component: InstitutionalEvaluationsComponent) => !inject(AuthService).isAuthenticated() || component.canLeaveAttempt()],
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
   },
   {

@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface Page<T> { items: T[]; nextAfter: number | null; }
+export interface ClassSummary { students: number; createdEvaluations: number; openEvaluations: number }
 export interface ClassChoice {
   institutionId: number;
   institutionName: string;
@@ -120,6 +121,18 @@ export class InstitutionalCatalogApi {
 
   choices(after = 0): Observable<Page<ClassChoice>> {
     return this.page(`${this.root}/evaluation-catalog/NEW/v1/classes`, after);
+  }
+
+  teacherSchools(): Observable<{ teacherSchools: number }> {
+    return this.http.get<{ teacherSchools: number }>(`${environment.apiUrl}/institution-administration/v1/roles`);
+  }
+
+  rosterSummary(scope: ClassChoice): Observable<ClassSummary> {
+    return this.http.get<ClassSummary>(`${this.base(scope)}/roster/v1`);
+  }
+
+  addStudent(scope: ClassChoice, command: object): Observable<{ membershipId: number; username: string }> {
+    return this.http.post<{ membershipId: number; username: string }>(`${this.base(scope)}/roster/v1/students`, command);
   }
 
   catalog<T>(scope: ClassChoice, suffix: string, after = 0): Observable<Page<T>> {

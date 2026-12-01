@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ClassChoice, EvaluationView } from './catalog-api';
 import { InstitutionalStudentComponent } from './institutional-student.component';
@@ -15,10 +15,11 @@ import { InstitutionalWhiteboardsScopeComponent } from './institutional-whiteboa
     <main class="institutional">
       <a routerLink="/dashboard">Volver al inicio</a>
       <a routerLink="/privacidad">Privacidad</a>
-      <h1>{{ isBoard ? 'Pizarras institucionales' : isContent ? 'Contenidos institucionales' : 'Evaluaciones institucionales' }}</h1>
+      <h1>{{ isBoard ? 'Pizarras' : isContent ? 'Contenidos' : 'Evaluaciones' }}</h1>
+      @if (activeAttempt()) { <p role="status">Termina el intento en curso antes de cambiar de clase.</p> }
       <div class="controls">
         <label>Institución
-          <select #school [value]="institution() ?? ''" (change)="chooseInstitution(school.value)">
+          <select #school [value]="institution() ?? ''" [disabled]="activeAttempt()" (change)="chooseInstitution(school.value)">
             <option value="">Selecciona una institución</option>
             @for (item of institutions(); track item.institutionId) {
               <option [value]="item.institutionId">{{ item.institutionName }}</option>
@@ -26,7 +27,7 @@ import { InstitutionalWhiteboardsScopeComponent } from './institutional-whiteboa
           </select>
         </label>
         <label>Clase
-          <select #group [value]="selection()?.classId ?? ''" [disabled]="!institution()"
+          <select #group [value]="selection()?.classId ?? ''" [disabled]="!institution() || activeAttempt()"
                   (change)="chooseClass(group.value)">
             <option value="">Selecciona una clase</option>
             @for (item of classOptions(); track item.classId) {
@@ -36,7 +37,7 @@ import { InstitutionalWhiteboardsScopeComponent } from './institutional-whiteboa
         </label>
         @if (selection()?.student && selection()?.teacher) {
           <label>Vista
-            <select #mode [value]="view()" (change)="chooseView(mode.value)">
+            <select #mode [value]="view()" [disabled]="activeAttempt()" (change)="chooseView(mode.value)">
               <option value="student">Estudiante</option>
               <option value="teacher">Docente</option>
             </select>
@@ -45,7 +46,7 @@ import { InstitutionalWhiteboardsScopeComponent } from './institutional-whiteboa
         @if (nextAfter() !== null) {
           <button type="button" [disabled]="busy()" (click)="loadChoices(nextAfter()!)">Más clases</button>
         }
-        <button type="button" [disabled]="busy()" (click)="refresh()">Actualizar permisos</button>
+        <button type="button" [disabled]="busy()" (click)="refresh()" [attr.aria-disabled]="activeAttempt()">Actualizar permisos</button>
       </div>
       @if (busy()) { <p role="status">Consultando permisos…</p> }
       @if (error()) { <p role="alert">{{ error() }}</p> }
@@ -74,6 +75,11 @@ export class InstitutionalEvaluationsComponent extends EvaluationView implements
   readonly isContent = this.section === 'contents';
   readonly isBoard = this.section === 'boards';
   private readonly contents = inject(InstitutionalContentApi);
+  private readonly student = viewChild(InstitutionalStudentComponent);
+  readonly activeAttempt = computed(() => this.student()?.attempt()?.status === 'IN_PROGRESS');
+
+  canLeaveAttempt(): boolean { return !this.activeAttempt(); }
+
   readonly choices = signal<ClassChoice[]>([]);
   readonly nextAfter = signal<number | null>(null);
   readonly institution = signal<number | null>(null);
@@ -100,28 +106,33 @@ export class InstitutionalEvaluationsComponent extends EvaluationView implements
   contentScope(scope: ClassChoice): ContentChoice { return scope as ContentChoice; }
 
   refresh(): void {
+    if (!this.canLeaveAttempt()) return;
     this.clearRestricted();
     this.loadChoices(0);
   }
 
   chooseInstitution(id: string): void {
+    if (!this.canLeaveAttempt()) return;
     this.selection.set(null);
     this.institution.set(this.institutions().find(item => item.institutionId === Number(id))?.institutionId ?? null);
   }
 
   chooseClass(id: string): void {
+    if (!this.canLeaveAttempt()) return;
     const scope = this.classOptions().find(item => item.classId === Number(id)) ?? null;
     this.view.set(scope?.student ? 'student' : 'teacher');
     this.selection.set(scope);
   }
 
   chooseView(value: string): void {
+    if (!this.canLeaveAttempt()) return;
     if (value === 'teacher' && this.selection()?.teacher) this.view.set('teacher');
     if (value === 'student' && this.selection()?.student) this.view.set('student');
   }
 
   protected override clearRestricted(): void {
-    this.chooseInstitution('');
+    this.selection.set(null);
+    this.institution.set(null);
     this.choices.set([]);
     this.nextAfter.set(null);
   }

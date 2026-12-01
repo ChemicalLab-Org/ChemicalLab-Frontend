@@ -1,27 +1,10 @@
-<main>
-  <header>
-    <div>
-      <h1>Administración institucional</h1>
-      <nav aria-label="Recorridos académicos">
-        <a routerLink="/evaluaciones-institucionales">Evaluaciones</a>
-        <a routerLink="/contenidos-institucionales">Contenidos</a>
-        <a routerLink="/pizarras-institucionales">Pizarras</a>
-        <a routerLink="/suscripcion-institucional" [queryParams]="{ institucion: institution }">Suscripción</a>
-        @if (access()?.platform || scopes().items.length) {
-          <a routerLink="/administracion-institucional/autorizaciones">Representación y autorizaciones</a>
-        }
-      </nav>
-    </div>
-    @if (access()?.platform) {
-      <label>
-        Ámbito
-        <select [disabled]="writing()" [ngModel]="platform" (ngModelChange)="mode($event)">
-          <option [ngValue]="true">Plataforma</option>
-          <option [ngValue]="false">Mis instituciones</option>
-        </select>
-      </label>
-    }
-  </header>
+<div class="layout">
+  <app-sidebar [navItems]="nav()" [userName]="userName()" [userInitials]="initials()"
+    [userRole]="access()?.platform ? 'Administrador general' : 'Administrador del colegio'" [accountActions]="true" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
+  <main class="main">
+    <header>
+      <h1>{{ access()?.platform ? 'Administración de ChemicalLab' : 'Administración del colegio' }}</h1>
+    </header>
 
   @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
   @if (credentials(); as issued) {
@@ -39,8 +22,8 @@
     } @else if (platform) {
       <section>
         <div class="toolbar">
-          <h2>Instituciones</h2>
-          <button type="button" [disabled]="writing()" (click)="changeScope(null); showForm()">Crear institución</button>
+          <h2>Colegios</h2>
+          <button type="button" [disabled]="writing()" (click)="changeScope(null); showForm()">Crear colegio</button>
         </div>
         <div class="table"><table>
           <thead><tr><th scope="col">Institución</th><th scope="col">Estado</th><th scope="col">Acciones</th></tr></thead>
@@ -51,8 +34,9 @@
                   @if (!row['has_administrator']) {
                     <button type="button" [disabled]="writing()" (click)="selectFirstAdmin(row.id)">Crear primer administrador</button>
                   }
+                  <button type="button" [disabled]="writing()" (click)="platformSchool.set(row)">Representación y acceso</button>
                   <button type="button" [disabled]="writing()" (click)="institutionState(row)">
-                    {{ row['active'] ? 'Suspender institución' : 'Reanudar institución' }}
+                    {{ row['active'] ? 'Suspender colegio' : 'Habilitar colegio' }}
                   </button>
                 </td></tr>
             } @empty { <tr><td colspan="3">Todavía no hay instituciones.</td></tr> }
@@ -62,6 +46,9 @@
           <button type="button" [disabled]="writing()" (click)="loadScopes(cursor)">Más instituciones</button>
         }
       </section>
+      @for (school of platformSchool() ? [platformSchool()!] : []; track school.id) {
+        @defer { <app-platform-school [school]="school.id" [schoolName]="school.name ?? 'Colegio'" /> }
+      }
     } @else {
       <section>
         @if (scopes().items.length) {
@@ -88,6 +75,9 @@
               }
             }
           </details>
+          @if (!schoolActive()) {
+            <p>Este colegio está pendiente de habilitación o suspendido. Puedes consultar el contrato desde esta pantalla.</p>
+          } @else {
           <nav aria-label="Secciones administrativas" class="sections">
             @for (section of sections; track section.key) {
               <button type="button" [class.selected]="view === section.key" [attr.aria-pressed]="view === section.key"
@@ -125,7 +115,7 @@
                 </form>
               } @else {
                 <button type="button" [disabled]="writing()" (click)="showForm()">
-                  {{ view === 'FACULTIES' ? 'Conceder facultad' : view === 'TEACHING' ? 'Asignar docente' : 'Añadir' }}
+                  {{ view === 'FACULTIES' ? 'Conceder facultad' : view === 'TEACHING' ? 'Asignar docente' : view === 'MEMBERS' ? 'Crear docente' : 'Añadir' }}
                 </button>
               }
             </div>
@@ -173,6 +163,7 @@
             }
           }
           @if (busy()) { <p role="status">Consultando registros…</p> }
+          }
         }
       </section>
     }
@@ -184,7 +175,7 @@
         <h2>Primer administrador de {{ institutionName() }}</h2>
       }
       @if ((platform && institution === null) || view === 'PERIODS' || view === 'CLASSES') {
-        <label>Nombre <input name="name" maxlength="200" required></label>
+        <label>{{ view === 'CLASSES' ? 'Grado, sección y asignatura' : 'Nombre' }} <input name="name" maxlength="200" required></label>
       }
       @if ((platform && institution !== null) || view === 'MEMBERS') {
         <label>Usuario nuevo <input name="username" autocomplete="off" minlength="3" maxlength="64"
@@ -198,7 +189,7 @@
             <select [name]="lookupName" required>
               <option value="">Selecciona</option>
               @for (item of choices()[lookupName]?.items ?? []; track item.id) {
-                <option [value]="item.id">{{ item.name }} · #{{ item.id }}</option>
+                <option [value]="item.id">{{ item.name }}</option>
               }
             </select>
           </label>
@@ -228,8 +219,5 @@
       </div>
     </form>
   }
-  @if (access()?.adopted) {
-    <p class="footnote">El panel global anterior, la gestión de estudiantes por docente, las métricas de uso,
-      el registro de uso individual y la retención técnica están bloqueados en esta instalación.</p>
-  }
 </main>
+</div>

@@ -1,3 +1,5 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -12,7 +14,7 @@ describe('landing after initial access', () => {
   let router: Router;
   beforeEach(() => {
     role = 'DOCENTE'; native = true; temporary = false;
-    TestBed.configureTestingModule({ providers: [provideRouter([]), { provide: AuthService, useValue: {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(), { provide: AuthService, useValue: {
       currentRole: () => role, currentUser: () => ({ institutionalInstallation: native }), requiresPasswordChange: () => temporary,
     } }] });
     router = TestBed.inject(Router);
@@ -20,7 +22,7 @@ describe('landing after initial access', () => {
   });
   it.each(['DOCENTE', 'ESTUDIANTE'] as const)('opens the native academic route for an institutional %s', async value => {
     role = value; const fixture = TestBed.createComponent(RoleRedirectComponent); await fixture.whenStable();
-    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/evaluaciones-institucionales');
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(value === 'DOCENTE' ? '/teacher-dashboard' : '/evaluaciones-institucionales');
     expect(router.navigate).not.toHaveBeenCalled(); fixture.destroy();
   });
   it.each([{ role: 'DOCENTE', path: '/teacher-dashboard' }, { role: 'ESTUDIANTE', path: '/student-dashboard' }] as const)(
@@ -33,7 +35,23 @@ describe('landing after initial access', () => {
     expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/auth/completar-acceso'); fixture.destroy();
   });
   it('preserves the platform administration landing', async () => {
-    role = 'ADMINISTRADOR'; const fixture = TestBed.createComponent(RoleRedirectComponent); await fixture.whenStable();
+    role = 'ADMINISTRADOR';
+    const fixture = TestBed.createComponent(RoleRedirectComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/institution-administration/v1/roles')
+      .flush({ schoolAdministrator: false, teacher: false, student: false });
     expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith('/administracion-institucional'); fixture.destroy();
+  });
+  it.each([
+    [{ schoolAdministrator: true, teacher: false, student: false }, '/administracion-institucional'],
+    [{ schoolAdministrator: false, teacher: true, student: false }, '/teacher-dashboard'],
+    [{ schoolAdministrator: false, teacher: false, student: true }, '/evaluaciones-institucionales'],
+    [{ schoolAdministrator: false, teacher: false, student: false }, '/forbidden'],
+  ] as const)('routes a native account using server roles %j', (roles, destination) => {
+    role = 'INSTITUCIONAL';
+    const fixture = TestBed.createComponent(RoleRedirectComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController).expectOne('/api/institution-administration/v1/roles').flush(roles);
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(destination);
   });
 });

@@ -173,9 +173,9 @@ describe('T02 persisted authentication client', () => {
     expect(request.request.method).toBe('POST');
     expect(request.request.headers.get('Authorization')).toBe(`Bearer ${old.token}`);
     expect(request.request.body).toEqual({});
-    expect(auth.sessionNotice()).not.toContain('fueron revocadas');
+    expect(auth.sessionNotice()).toBeNull();
     request.flush(null, { status: 204, statusText: 'No Content' });
-    expect(auth.sessionNotice()).toContain(all ? 'Todas tus sesiones fueron revocadas' : 'La sesión fue revocada');
+    expect(auth.sessionNotice()).toBeNull();
   });
 
   it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('submits the actual password screen for %s', async (role) => {
@@ -199,7 +199,7 @@ describe('T02 persisted authentication client', () => {
     if (status === 0) request.error(new ProgressEvent('error'));
     else request.flush({}, { status, statusText: 'Failure' });
     expect(auth.getToken()).toBeNull();
-    expect(auth.sessionNotice()).toContain('No se pudo confirmar');
+    expect(auth.sessionNotice()).toContain('No pudimos confirmar');
     expect(navigate).not.toHaveBeenCalled();
     http.expectNone(`${base}/auth/logout`);
   });

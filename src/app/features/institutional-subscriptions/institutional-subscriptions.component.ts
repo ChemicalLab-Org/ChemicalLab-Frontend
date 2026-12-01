@@ -6,7 +6,6 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink, ActivatedRoute } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { SessionControlsComponent } from '../../shared/session-controls.component';
 
 interface School { id: number; name: string }
 interface Options { enabled: boolean; schools: School[]; nextAfter: number | null }
@@ -14,7 +13,7 @@ interface Plan {
   version: number; name: string; currency: string; monthlyAmount: number; activeUsers: number; storageBytes: number;
 }
 interface Overview {
-  mode: 'LOCAL_TEST' | 'MERCADO_PAGO_TEST';
+  mode: 'DISABLED' | 'LOCAL_TEST' | 'MERCADO_PAGO_TEST';
   name: string;
   administrativeActive: boolean;
   canContract: boolean;
@@ -25,6 +24,7 @@ interface Overview {
   status: string;
   trialStart: string | null;
   trialEnd: string | null;
+  courtesyUntil?: string | null;
   paidFrom: string | null;
   paidUntil: string | null;
   nextCharge: string | null;
@@ -34,7 +34,7 @@ interface Operation { id: number; event: string; outcome: string | null; recorde
 
 @Component({
   selector: 'app-institutional-subscriptions',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink, SessionControlsComponent],
+  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink],
   templateUrl: './institutional-subscriptions.component.html',
   styleUrl: './institutional-subscriptions.component.scss',
 })
@@ -59,6 +59,7 @@ export class InstitutionalSubscriptionsComponent {
   readonly labels: Record<string, string> = {
     AWAITING_ENABLEMENT: 'Pendiente de habilitación',
     TRIAL: 'Prueba vigente', PAID: 'Período pagado vigente', CANCELLED_PAID: 'Renovación cancelada, período pagado vigente',
+    COURTESY_GRANT: 'Cortesía concedida', COURTESY_EXTEND: 'Cortesía ampliada', COURTESY_WITHDRAW: 'Cortesía retirada',
     EXPIRED: 'Sin vigencia', CANCELLATION_PENDING: 'Cancelación en trámite', AUTHORIZED_UNPAID: 'Cobro recurrente autorizado, pendiente de pago',
     RENEWAL_PAUSED: 'Renovación pausada', CHECKOUT_PENDING: 'Pendiente de autorización en Mercado Pago',
     VERIFYING: 'Verificando la solicitud de checkout',

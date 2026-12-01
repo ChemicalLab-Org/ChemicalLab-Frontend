@@ -104,21 +104,19 @@ export class AuthService {
   logout(all = false): void {
     const token = this.getToken();
     this.clearLocalSession();
+    this.sessionNotice.set(null);
+    this.signingOut.set(false);
     if (!token) return;
     const revision = this.sessionRevision;
     this.signingOut.set(true);
-    this.sessionNotice.set('Sesión local cerrada. Solicitando revocación al servidor…');
     this.http.post<void>(`${this.baseUrl}/${all ? 'logout-all' : 'logout'}`, {}, {
       headers: { Authorization: `Bearer ${token}` },
-    }).pipe(timeout(8000), finalize(() => this.signingOut.set(false))).subscribe({
-      next: () => {
-        if (revision === this.sessionRevision && !this.isAuthenticated()) {
-          this.sessionNotice.set(all ? 'Todas tus sesiones fueron revocadas.' : 'La sesión fue revocada.');
-        }
-      },
+    }).pipe(timeout(8000), finalize(() => {
+      if (revision === this.sessionRevision) this.signingOut.set(false);
+    })).subscribe({
       error: () => {
         if (revision === this.sessionRevision && !this.isAuthenticated()) {
-          this.sessionNotice.set('Sesión local cerrada. No se pudo confirmar la revocación en el servidor.');
+          this.sessionNotice.set('Tu sesión se cerró en este dispositivo. No pudimos confirmar el cierre en el servidor.');
         }
       },
     });

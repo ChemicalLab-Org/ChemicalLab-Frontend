@@ -76,6 +76,11 @@ export interface SidebarNavItem {
           <span class="material-icons sidebar__nav-icon">logout</span>
           <span>Cerrar sesión</span>
         </button>
+        @if (accountActions && !examActive()) {
+          <a class="sidebar__nav-item" routerLink="/privacidad">Privacidad</a>
+          <a class="sidebar__nav-item" routerLink="/auth/change-password">Cambiar contraseña</a>
+          <button type="button" class="sidebar__logout" (click)="onLogoutAll.emit()">Cerrar todas las sesiones</button>
+        }
       </div>
     </aside>
   `,
@@ -85,6 +90,8 @@ export class SidebarComponent {
   @Input({ required: true }) userName = '';
   @Input({ required: true }) userRole = '';
   @Input({ required: true }) userInitials = '';
+  @Input() accountActions = false;
+  @Output() readonly onLogoutAll = new EventEmitter<void>();
 
   @Output() readonly onLogout = new EventEmitter<void>();
   /** Se emite cuando se pulsa un ítem con `action` (en vez de navegar). */
