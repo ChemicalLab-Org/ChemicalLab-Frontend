@@ -83,7 +83,10 @@
               }
             </div>
           } @empty { <p class="muted">No hay administradores activos.</p> }
-          <p class="school-summary"><span><strong>{{ info.teachers }}</strong> docentes</span><span><strong>{{ info.students }}</strong> alumnos</span></p>
+          <p class="school-summary">
+            <span><strong>{{ info.teachers }}</strong> {{ info.teachers === 1 ? 'docente' : 'docentes' }}</span>
+            <span><strong>{{ info.students }}</strong> {{ info.students === 1 ? 'alumno' : 'alumnos' }}</span>
+          </p>
         </section>
         <section class="sheet">
           <div class="heading"><h2>Documentos privados</h2><button type="button" class="btn btn-secondary" (click)="showAction('upload', $event)" [disabled]="busy()">Adjuntar PDF</button></div>
