@@ -9,6 +9,7 @@ export interface SidebarNavItem {
   readonly icon: string;
   readonly route: string;
   readonly disabled?: boolean;
+  readonly activeWithQuery?: boolean;
   /**
    * Identificador de acción para ítems que no navegan a una ruta (p. ej. "Salir del
    * intento"). Si está presente, al pulsar el ítem se emite `onAction` con este valor en
@@ -45,15 +46,17 @@ export interface SidebarNavItem {
 
       <nav class="sidebar__nav">
         @for (item of navItems; track item.route) {
+          @let active = isActive(item.route, item.activeWithQuery);
           <a
             class="sidebar__nav-item"
-            [class.sidebar__nav-item--active]="isActive(item.route)"
+            [class.sidebar__nav-item--active]="active"
             [class.sidebar__nav-item--disabled]="item.disabled"
             [attr.href]="item.disabled || item.action ? null : item.route"
+            [attr.aria-current]="active ? 'page' : null"
             [attr.title]="item.disabled ? 'Próximamente' : null"
             (click)="onNavClick($event, item)"
           >
-            @if (isActive(item.route)) {
+            @if (active) {
               <span class="sidebar__nav-indicator"></span>
             }
             <span class="material-icons sidebar__nav-icon">{{ item.icon }}</span>
@@ -132,12 +135,13 @@ export class SidebarComponent {
       .subscribe((event) => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  isActive(route: string): boolean {
+  isActive(route: string, activeWithQuery = false): boolean {
     if (route === '') {
       return false;
     }
 
-    const current = this.activeUrl();
+    const url = this.activeUrl();
+    const current = activeWithQuery ? url.split(/[?#]/, 1)[0] : url;
     if (route === '/') {
       return current === '/' || current === '';
     }
