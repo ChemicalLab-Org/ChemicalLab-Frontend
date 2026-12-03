@@ -4,6 +4,10 @@
   <main class="platform-main management">
     <header class="heading main__header">
       <h1 class="main__title">{{ usersModule ? 'Usuarios' : 'Cortesías' }}</h1>
+      @if (usersModule && supportEnabled()) {
+        <button type="button" class="btn btn-primary" (click)="openSupport('create', $event)"
+          [disabled]="loading() || delivery.blocked()">Crear usuario</button>
+      }
       @if (!usersModule && !detail()) {
         <button type="button" class="btn btn-primary" (click)="prepare('GRANT', $event)" [disabled]="loading()">Nueva cortesía</button>
       }
@@ -19,11 +23,15 @@
       </div>
     }
     @if (usersModule) {
+      @if (userNotice()) { <p class="alert alert-success page-alert" role="status">{{ userNotice() }}</p> }
       @if (userRecovery(); as user) {
-        <app-platform-recovery-form [endpoint]="recoveryEndpoint(user)" [account]="user.name + ' · ' + user.username"
+        <app-platform-recovery-form [endpoint]="recoveryEndpoint(user)" [account]="user.name" [username]="user.username"
           [school]="user.school" [origin]="opener" (cancelled)="closeRecovery()" />
+      } @else if (userSupport(); as support) {
+        <app-platform-user-support [action]="support.action" [user]="support.user" [origin]="opener"
+          (closed)="userSupport.set(null)" (saved)="refreshUsers()" />
       } @else {
-        <app-platform-delivery [origin]="opener" />
+        <app-platform-delivery [origin]="opener" (recovered)="refreshUsers()" />
       }
       <form class="filters" (ngSubmit)="find()">
         <label class="form-label">Usuario o nombre <input class="input" name="search" [(ngModel)]="search" maxlength="120" /></label>
@@ -32,17 +40,28 @@
       </form>
       <div class="table-container">
         <table class="table">
-          <thead><tr><th>Usuario</th><th>Colegio</th><th>Roles efectivos</th><th>Cuenta</th><th>Pertenencia</th><th>Acciones</th></tr></thead>
+          <thead><tr><th>Persona</th><th>Colegio</th><th>Funciones</th><th>Cuenta</th><th>Pertenencia</th><th>Acciones</th></tr></thead>
           <tbody>
             @for (user of users(); track user.id) {
-              <tr><th scope="row">{{ user.name }} <span class="muted">· {{ user.username }}</span></th><td>{{ user.school }}</td>
-                <td>{{ roles(user.roles) }}</td><td>{{ user.account_active ? 'Activa' : 'Inactiva' }}</td>
-                <td>{{ user.membership_active ? 'Vigente' : 'Inactiva' }}</td>
+              <tr><th scope="row"><div class="person-name"><strong>{{ user.name }}</strong><span class="muted">{{ user.username }}</span></div></th>
+                <td>{{ user.school }}</td>
+                <td>{{ roles(user) }}</td><td>{{ user.account_active ? 'Activa' : 'Inactiva' }}</td>
+                <td>{{ user.membership_active ? 'Vigente' : user.membership_current ? 'Suspendida' : 'Inactiva' }}</td>
                 <td>
+                  <div class="support-actions">
+                  @if (supportEnabled() && user.membership_current && user.can_manage) {
+                    <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
+                      (click)="openSupport('edit', $event, user)">Editar</button>
+                    @if (canChangeMembership(user)) {
+                      <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
+                        (click)="openSupport('state', $event, user)">{{ user.membership_active ? 'Suspender pertenencia' : 'Reactivar pertenencia' }}</button>
+                    }
+                  }
                   @if (user.can_recover) {
-                    <button class="btn btn-secondary" type="button" [disabled]="loading() || delivery.blocked()"
+                    <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
                       (click)="openRecovery(user, $event)">Restablecer acceso</button>
-                  } @else { <span aria-label="Restablecimiento no disponible">—</span> }
+                  } @else if (!supportEnabled() || !user.membership_current || !user.can_manage) { <span aria-label="Sin acciones disponibles">—</span> }
+                  </div>
                 </td></tr>
             } @empty { @if (!loading() && usersLoaded()) { <tr><td colspan="6">No se encontraron usuarios.</td></tr> } }
           </tbody>

@@ -11,70 +11,96 @@
   }
 
   @if (detail(); as info) {
-    <header class="heading">
-      <h1 class="main__title">{{ info.school.name }}</h1>
-      <div class="actions">
-        <button type="button" class="btn btn-secondary" (click)="back()" [disabled]="busy()">Volver a colegios</button>
-      </div>
-    </header>
-    <div class="details-grid">
-      <dl class="sheet facts">
-        <dt>Verificación</dt><dd>{{ info.school.verified ? 'Completada' : 'Pendiente' }}</dd>
-        <dt>Representación del principal</dt><dd>{{ info.school.representation_verified ? 'Verificada' : 'Pendiente' }}</dd>
-        <dt>Habilitación</dt><dd>{{ administrativeLabels[info.school.administrative_status] }}</dd>
-        <dt>Contrato</dt><dd>{{ info.school.contract_accepted ? 'Aceptado' : 'Pendiente' }}</dd>
-        <dt>Vigencia comercial</dt><dd>{{ terms[info.school.term] }} · <a routerLink="/plataforma/cortesias" [queryParams]="{ colegio: info.school.name }">Ver cortesías</a></dd>
-        @if (info.school.courtesy_until) {
-          <dt>Cortesía activa hasta</dt><dd>{{ info.school.courtesy_until | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
-        }
-        @if (info.school.next_courtesy_start) {
-          <dt>Próxima cortesía</dt><dd>{{ info.school.next_courtesy_start | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
-        }
-        @if (info.school.trial_start) {
-          <dt>Prueba inicial</dt><dd>{{ info.school.trial_start | date:'dd/MM/yyyy':'-0500' }}–{{ info.school.trial_end | date:'dd/MM/yyyy':'-0500' }}</dd>
-        }
-      </dl>
-      <section class="sheet">
-        <h3>Administradores</h3>
-        <ul class="records">
-          @for (administrator of info.administrators; track administrator.membershipId) {
-            <li>{{ administrator.name }} <span class="muted">· {{ administrator.username }}</span>
-              @if (administrator.principal) { <span class="badge badge-info">Principal</span> }
-            </li>
-          } @empty { <li>No hay administradores activos.</li> }
-        </ul>
-        <p>{{ info.teachers }} docentes · {{ info.students }} alumnos</p>
-        <div class="actions">
-          @if (info.administrators.length && (!info.school.has_principal || info.administrators.length > 1)) {
-            <button class="btn btn-secondary" (click)="showAction('designate', $event)" [disabled]="busy()">{{ info.school.has_principal ? 'Sustituir al principal' : 'Designar administrador principal' }}</button>
-          }
-          @for (administrator of info.administrators; track administrator.membershipId) {
-            @if (administrator.principal) {
-              <button class="btn btn-secondary" (click)="showAction('recover', $event, administrator)" [disabled]="busy() || delivery.blocked()">Restablecer acceso</button>
-            }
-          }
+    <div class="school-detail">
+      <header class="heading">
+        <div class="school-title">
+          <h1 class="main__title">{{ info.school.name }}</h1>
+          <span class="badge" [class.badge-success]="info.school.administrative_status === 'ENABLED'"
+            [class.badge-warning]="info.school.administrative_status === 'PENDING'"
+            [class.badge-danger]="info.school.administrative_status === 'SUSPENDED'">
+            {{ administrativeLabels[info.school.administrative_status] }}
+          </span>
         </div>
-      </section>
+        <div class="actions">
+          <button type="button" class="btn btn-secondary" (click)="back()" [disabled]="busy()">Volver a colegios</button>
+          <button type="button" class="btn btn-secondary" (click)="showAction('rename', $event)" [disabled]="busy()">Editar datos</button>
+        </div>
+      </header>
+      <div class="details-grid">
+        <section class="sheet">
+          <h2>Estado del colegio</h2>
+          <dl class="facts">
+            <dt>Verificación</dt><dd>{{ info.school.verified ? 'Completada' : 'Pendiente' }}</dd>
+            <dt>Representación del principal</dt><dd>{{ info.school.representation_verified ? 'Verificada' : 'Pendiente' }}</dd>
+            <dt>Condiciones institucionales</dt><dd>{{ info.school.contract_accepted ? 'Aceptadas' : 'Pendientes' }}</dd>
+          </dl>
+          @if (info.school.has_principal && !info.school.representation_verified) {
+            <button type="button" class="btn btn-secondary" (click)="showAction('verify', $event)" [disabled]="busy()">Completar verificación</button>
+          }
+        </section>
+        <section class="sheet">
+          <div class="heading">
+            <h2>Acceso y suscripción</h2>
+            <a class="text-control" routerLink="/plataforma/cortesias" [queryParams]="{ colegio: info.school.name }">Ver cortesías</a>
+          </div>
+          <dl class="facts">
+            <dt>Vigencia comercial</dt><dd>{{ terms[info.school.term] }}</dd>
+            <dt>Prueba inicial</dt>
+            <dd>
+              @if (info.school.trial_start && info.school.trial_end) {
+                {{ info.school.trial_start | date:'dd/MM/yyyy':'-0500' }} al {{ info.school.trial_end | date:'dd/MM/yyyy':'-0500' }}
+              } @else { Sin período registrado }
+            </dd>
+            @if (info.school.courtesy_until) {
+              <dt>Cortesía vigente hasta</dt><dd>{{ info.school.courtesy_until | date:'dd/MM/yyyy HH:mm':'-0500' }} (Lima)</dd>
+            }
+            @if (info.school.next_courtesy_start) {
+              <dt>Próxima cortesía</dt><dd>{{ info.school.next_courtesy_start | date:'dd/MM/yyyy HH:mm':'-0500' }} (Lima)</dd>
+            }
+          </dl>
+        </section>
+        <section class="sheet">
+          <div class="heading"><h2>Administradores</h2>
+            @if (info.administrators.some(canDesignate)) {
+              <button type="button" class="btn btn-secondary" (click)="showAction('designate', $event)" [disabled]="busy()">{{ info.school.has_principal ? 'Sustituir al principal' : 'Designar administrador principal' }}</button>
+            }
+          </div>
+          @for (administrator of info.administrators; track administrator.membershipId) {
+            <div class="person-row">
+              <span class="person-avatar" aria-hidden="true">{{ personInitials(administrator.name) }}</span>
+              <div class="person-name">
+                <strong>{{ administrator.name }}</strong>
+                <span class="muted">{{ administrator.username }}</span>
+                @if (administrator.principal) { <span>Administrador principal</span> }
+                @for (role of administrator.roles ?? []; track role) {
+                  @if (role !== 'ADMIN_INSTITUCION' || !administrator.principal) {
+                    <span>{{ memberRoleLabel(role) }}</span>
+                  }
+                }
+              </div>
+              @if (administrator.principal) {
+                <button type="button" class="btn btn-secondary btn-sm" (click)="showAction('recover', $event, administrator)" [disabled]="busy() || delivery.blocked()">Restablecer acceso</button>
+              }
+            </div>
+          } @empty { <p class="muted">No hay administradores activos.</p> }
+          <p class="school-summary"><span><strong>{{ info.teachers }}</strong> docentes</span><span><strong>{{ info.students }}</strong> alumnos</span></p>
+        </section>
+        <section class="sheet">
+          <div class="heading"><h2>Documentos privados</h2><button type="button" class="btn btn-secondary" (click)="showAction('upload', $event)" [disabled]="busy()">Adjuntar PDF</button></div>
+          @for (document of info.documents; track document.id) {
+            <div class="document-row"><button type="button" class="text-control" (click)="download(document)" [disabled]="busy()">{{ document.filename }}</button>
+              <span class="muted">{{ document.createdAt | date:'dd/MM/yyyy':'-0500' }}</span></div>
+          } @empty { <p class="muted">Todavía no hay documentos de respaldo.</p> }
+        </section>
+      </div>
+      <div class="school-state-action">
+        <button type="button" class="btn" [class.btn-danger]="info.school.active" [class.btn-secondary]="!info.school.active"
+          (click)="showAction('state', $event)"
+          [disabled]="busy() || (!info.school.active && (!info.school.representation_verified || !info.school.contract_accepted))">
+          {{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}
+        </button>
+      </div>
     </div>
-    <div class="actions school-actions">
-      <button type="button" class="btn btn-secondary" (click)="showAction('rename', $event)" [disabled]="busy()">Editar datos</button>
-      @if (info.school.has_principal && !info.school.representation_verified) {
-        <button type="button" class="btn btn-secondary" (click)="showAction('verify', $event)" [disabled]="busy()">Completar verificación</button>
-      }
-      <button type="button" class="btn btn-secondary" (click)="showAction('state', $event)"
-        [disabled]="busy() || (!info.school.active && (!info.school.representation_verified || !info.school.contract_accepted))">
-        {{ info.school.active ? 'Suspender colegio' : 'Habilitar colegio' }}
-      </button>
-    </div>
-    <section class="sheet">
-      <div class="heading"><h3>Documentos privados</h3><button type="button" class="btn btn-secondary" (click)="showAction('upload', $event)" [disabled]="busy()">Adjuntar PDF</button></div>
-      <ul class="records">
-        @for (document of info.documents; track document.id) {
-          <li><button type="button" class="text-control" (click)="download(document)" [disabled]="busy()">{{ document.filename }}</button>
-            <span class="muted"> · {{ document.createdAt | date:'dd/MM/yyyy':'-0500' }}</span></li>
-        } @empty { <li>Todavía no hay documentos de respaldo.</li> }
-      </ul>
-    </section>
   } @else if (selectedSchool() !== null) {
     <button type="button" class="btn btn-secondary" (click)="back()">Volver a colegios</button>
     @if (detailLoading()) { <p role="status">Cargando ficha…</p> }
@@ -134,7 +160,7 @@
   @if (detail(); as info) {
     @if (recoveryTarget(); as principal) {
       <app-platform-recovery-form [endpoint]="platformApi + '/users/v1/' + principal.membershipId + '/recovery'"
-        [account]="principal.name + ' · ' + principal.username" [school]="info.school.name" [origin]="opener"
+        [account]="principal.name" [username]="principal.username" [school]="info.school.name" [origin]="opener"
         (cancelled)="cancel()" (recovered)="refreshAfterDelivery()" />
     } @else if (action(); as current) {
       <app-platform-dialog #editDialog
@@ -157,7 +183,7 @@
             <label class="form-label">Cuenta autorizada <select class="select" name="administrator" [(ngModel)]="selected" required>
               <option [ngValue]="null">Selecciona una cuenta</option>
               @for (person of info.administrators; track person.membershipId) {
-                @if (!person.principal) { <option [ngValue]="person.membershipId">{{ person.name }} · {{ person.username }}</option> }
+                @if (canDesignate(person)) { <option [ngValue]="person.membershipId">{{ person.name }} · {{ person.username }}</option> }
               }
             </select></label>
             <p>Después de designarla, completa la verificación de su representación.</p>

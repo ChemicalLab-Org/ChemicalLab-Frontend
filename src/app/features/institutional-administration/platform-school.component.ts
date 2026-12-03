@@ -5,7 +5,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subject, catchError, distinctUntilChanged, map, of, switchMap } from 'rxjs';
-import { AdministrativeStatus, ADMINISTRATIVE_LABELS, CommercialTerm, PLATFORM_API, SCHOOL_API, TERM_LABELS } from './platform.models';
+import { AdministrativeStatus, ADMINISTRATIVE_LABELS, CommercialTerm, PLATFORM_API, SCHOOL_API, TERM_LABELS, memberRoleLabel } from './platform.models';
+import { buildInitials } from '../../shared/utils/display-format.util';
 import { IssuedCredential, PlatformCredentialDelivery } from './platform-credential-delivery';
 import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
 import { PlatformDialogComponent } from './platform-dialog.component';
@@ -25,7 +26,7 @@ export interface School {
   trial_start: string | null;
   trial_end: string | null;
 }
-interface Administrator { membershipId: number; name: string; username: string; principal: boolean }
+interface Administrator { membershipId: number; name: string; username: string; principal: boolean; roles?: string[]; canDesignate?: boolean }
 interface SchoolDocument { id: string; filename: string; createdAt: string; size: number }
 interface Detail { school: School; administrators: Administrator[]; teachers: number; students: number; documents: SchoolDocument[] }
 type SchoolAction = 'verify' | 'designate' | 'recover' | 'state' | 'rename' | 'upload';
@@ -48,6 +49,9 @@ export class PlatformSchoolComponent implements OnInit {
   readonly delivery = inject(PlatformCredentialDelivery);
   readonly platformApi = PLATFORM_API;
   readonly administrativeLabels = ADMINISTRATIVE_LABELS;
+  readonly personInitials = buildInitials;
+  readonly memberRoleLabel = memberRoleLabel;
+  readonly canDesignate = (person: Administrator) => !person.principal && person.canDesignate !== false;
 
   readonly terms = TERM_LABELS;
   readonly verificationLabel = VERIFICATION_LABEL;

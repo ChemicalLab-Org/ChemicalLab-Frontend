@@ -1,4 +1,4 @@
-import { Component, effect, ElementRef, inject, input, output, viewChild } from '@angular/core';
+import { Component, effect, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { buildInitials } from '../../shared/utils/display-format.util';
@@ -10,14 +10,28 @@ import { PlatformDialogComponent } from './platform-dialog.component';
   styleUrl: './platform-management.scss',
   template: `
     <p>Entrega las credenciales solo a la persona titular. Deberá cambiar la contraseña al ingresar.</p>
-    <dl class="facts"><dt>Usuario</dt><dd>{{ credential().username }}</dd>
+    <dl class="facts"><dt>Usuario</dt><dd><code>{{ credential().username }}</code></dd>
       <dt>Contraseña temporal</dt><dd><code>{{ credential().temporaryPassword }}</code></dd></dl>
-    <div class="actions end"><button type="button" class="btn btn-primary" (click)="completed.emit()">Completar entrega</button></div>
+    @if (copyStatus()) { <p role="status">{{ copyStatus() }}</p> }
+    <div class="actions end">
+      <button type="button" class="btn btn-secondary" (click)="copyUsername()">Copiar usuario</button>
+      <button type="button" class="btn btn-primary" (click)="completed.emit()">Completar entrega</button>
+    </div>
   `,
 })
 export class PlatformCredentialContentComponent {
   readonly credential = input.required<IssuedCredential>();
   readonly completed = output<void>();
+  readonly copyStatus = signal('');
+
+  async copyUsername(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.credential().username);
+      this.copyStatus.set('Usuario copiado.');
+    } catch {
+      this.copyStatus.set('No se pudo copiar. Puedes seleccionar el nombre de usuario y copiarlo.');
+    }
+  }
 }
 
 @Component({
@@ -92,6 +106,7 @@ export class PlatformDeliveryComponent {
             <div class="student-card__avatar" aria-hidden="true">{{ initials(account()) }}</div>
             <div class="student-card__info">
               <div class="student-card__name">{{ account() }}</div>
+              <div class="student-card__meta">{{ username() }}</div>
               <div class="student-card__meta">{{ school() }}</div>
             </div>
           </div>
@@ -126,6 +141,7 @@ export class PlatformRecoveryFormComponent {
   readonly delivery = inject(PlatformCredentialDelivery);
   readonly endpoint = input.required<string>();
   readonly account = input.required<string>();
+  readonly username = input('');
   readonly school = input.required<string>();
   readonly origin = input<HTMLElement | null>(null);
   readonly cancelled = output<void>();

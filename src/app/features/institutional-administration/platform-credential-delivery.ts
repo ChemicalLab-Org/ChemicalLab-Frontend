@@ -6,7 +6,7 @@ import { AuthService } from '../../core/services/auth.service';
 import { SCHOOL_API } from './platform.models';
 
 export interface IssuedCredential { institutionId: number; username: string; temporaryPassword: string }
-interface DeliveryReceipt { operationId: string; recovery: boolean }
+interface DeliveryReceipt { operationId: string; recovery: boolean; support?: boolean }
 
 @Injectable()
 export class PlatformCredentialDelivery {
@@ -114,6 +114,7 @@ export class PlatformCredentialDelivery {
     try {
       const value = JSON.parse(sessionStorage.getItem(this.key) ?? 'null');
       return value && typeof value.recovery === 'boolean' && typeof value.operationId === 'string'
+        && (value.support === undefined || typeof value.support === 'boolean')
         && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value.operationId) ? value : null;
     } catch { return null; }
   }

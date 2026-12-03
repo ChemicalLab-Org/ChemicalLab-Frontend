@@ -4,16 +4,17 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { Observable } from 'rxjs';
+import { EMPTY, Observable, expand, reduce } from 'rxjs';
 import { SidebarComponent } from '../../shared/components/sidebar/sidebar.component';
 import { PLATFORM_NAV_ITEMS } from '../../shared/components/sidebar/platform-nav';
 import { AuthService } from '../../core/services/auth.service';
 import { buildInitials } from '../../shared/utils/display-format.util';
-import { ACCESS_WARNINGS, ADMINISTRATIVE_LABELS, AdministrativeStatus, CommercialTerm, PLATFORM_API, TERM_LABELS } from './platform.models';
+import { ACCESS_WARNINGS, ADMINISTRATIVE_LABELS, AdministrativeStatus, CommercialTerm, PLATFORM_API, TERM_LABELS, USER_SUPPORT_API, memberRoleLabel } from './platform.models';
 import { CourtesySchool, CourtesySchoolPickerComponent } from './courtesy-school-picker.component';
 import { PlatformCredentialDelivery } from './platform-credential-delivery';
 import { PlatformDeliveryComponent, PlatformRecoveryFormComponent } from './platform-recovery.component';
 import { PlatformDialogComponent } from './platform-dialog.component';
+import { PlatformUser, PlatformUserSupportComponent, SupportAction } from './platform-user-support.component';
 
 type Status = 'ACTIVE' | 'SCHEDULED' | 'EXPIRED' | 'WITHDRAWN';
 type Action = 'GRANT' | 'EXTEND' | 'WITHDRAW';
@@ -22,10 +23,7 @@ interface Courtesy {
   startsAt: string; endsAt: string; reason: string;
 }
 interface History { action: Action; startsAt: string; endsAt: string; reason: string; recordedAt: string }
-interface User {
-  id: number; school: string; name: string; username: string; roles: string;
-  account_active: boolean; membership_active: boolean; can_recover: boolean;
-}
+interface UserPage { items: PlatformUser[]; nextAfter: number | null }
 
 interface CourtesyResult {
   current: Courtesy;
@@ -39,7 +37,7 @@ const MINUTES = 60_000;
 @Component({
   selector: 'app-platform-tools',
   imports: [DatePipe, FormsModule, RouterLink, SidebarComponent, CourtesySchoolPickerComponent,
-    PlatformDeliveryComponent, PlatformRecoveryFormComponent, PlatformDialogComponent],
+    PlatformDeliveryComponent, PlatformRecoveryFormComponent, PlatformDialogComponent, PlatformUserSupportComponent],
   providers: [PlatformCredentialDelivery],
   templateUrl: './platform-tools.html',
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './platform-management.scss'],
@@ -57,13 +55,16 @@ export class PlatformToolsComponent implements OnInit {
   readonly initials = computed(() => buildInitials(this.userName()));
   readonly usersModule = this.route.snapshot.data['module'] === 'users';
   readonly courtesies = signal<Courtesy[]>([]);
-  readonly users = signal<User[]>([]);
+  readonly users = signal<PlatformUser[]>([]);
   readonly next = signal<number | null>(null);
   readonly detail = signal<Courtesy | null>(null);
   readonly history = signal<History[]>([]);
   readonly school = signal<CourtesySchool | null>(null);
   readonly savedCourtesy = signal<CourtesyResult | null>(null);
-  readonly userRecovery = signal<User | null>(null);
+  readonly userRecovery = signal<PlatformUser | null>(null);
+  readonly userSupport = signal<{ action: SupportAction; user?: PlatformUser } | null>(null);
+  readonly supportEnabled = signal(false);
+  readonly userNotice = signal('');
   readonly usersLoaded = signal(false);
   readonly administrativeLabels = ADMINISTRATIVE_LABELS;
   readonly terms = TERM_LABELS;
@@ -86,13 +87,18 @@ export class PlatformToolsComponent implements OnInit {
   ends = '';
   reason = '';
   private filters = new HttpParams();
+  private userPages = 0;
   private pending: { fingerprint: string; id: string } | null = null;
 
   readonly courtesyDirty = () => Boolean(this.reason || this.school()
     || this.starts !== this.initialStarts || this.ends !== this.initialEnds);
 
   ngOnInit(): void {
-    if (this.usersModule) this.delivery.restore();
+    if (this.usersModule) {
+      this.delivery.restore();
+      this.http.get<{ enabled: boolean }>(USER_SUPPORT_API).pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({ next: result => this.supportEnabled.set(result.enabled), error: () => this.supportEnabled.set(false) });
+    }
     this.find();
   }
 
@@ -102,6 +108,8 @@ export class PlatformToolsComponent implements OnInit {
       this.usersLoaded.set(false);
       this.users.set([]);
       this.next.set(null);
+      this.userPages = 0;
+      this.userNotice.set('');
       this.filters = this.filters.set('school', this.schoolFilter.trim());
     }
     else if (this.statusFilter) this.filters = this.filters.set('status', this.statusFilter);
@@ -110,9 +118,9 @@ export class PlatformToolsComponent implements OnInit {
 
   load(cursor?: number): void {
     if (this.usersModule) {
-      const params = cursor ? this.filters.set('after', cursor) : this.filters;
-      this.run(this.http.get<{ items: User[]; nextAfter: number | null }>(PLATFORM_API + '/users/v1', { params }), page => {
+      this.run(this.fetchUsers(cursor), page => {
         this.usersLoaded.set(true);
+        this.userPages = cursor ? this.userPages + 1 : 1;
         this.users.update(rows => cursor ? [...rows, ...page.items] : page.items);
         this.next.set(page.nextAfter);
       });
@@ -155,7 +163,7 @@ export class PlatformToolsComponent implements OnInit {
     this.initialEnds = this.ends;
   }
 
-  openRecovery(user: User, event: Event): void {
+  openRecovery(user: PlatformUser, event: Event): void {
     this.opener = event.currentTarget as HTMLElement;
     this.delivery.error.set('');
     this.userRecovery.set(user);
@@ -166,6 +174,36 @@ export class PlatformToolsComponent implements OnInit {
     this.userRecovery.set(null);
   }
 
+  openSupport(action: SupportAction, event: Event, user?: PlatformUser): void {
+    this.opener = event.currentTarget as HTMLElement;
+    this.userNotice.set('');
+    this.userSupport.set({ action, user });
+  }
+
+  canChangeMembership(user: PlatformUser): boolean {
+    return user.membership_current && !user.principal && !user.roles.split(', ').includes('ADMIN_INSTITUCION');
+  }
+
+  refreshUsers(): void {
+    const pages = this.userPages || 1;
+    this.userNotice.set('El cambio se guardó.');
+    this.run(this.fetchUsers().pipe(
+      expand((page, i) => i + 1 < pages && page.nextAfter !== null ? this.fetchUsers(page.nextAfter) : EMPTY),
+      reduce((result, page) => ({ rows: [...result.rows, ...page.items], next: page.nextAfter, count: result.count + 1 }),
+        { rows: [] as PlatformUser[], next: null as number | null, count: 0 }),
+    ), result => {
+      this.usersLoaded.set(true);
+      this.users.set(result.rows);
+      this.next.set(result.next);
+      this.userPages = result.count;
+    });
+  }
+
+  private fetchUsers(cursor?: number): Observable<UserPage> {
+    const params = cursor ? this.filters.set('after', cursor) : this.filters;
+    return this.http.get<UserPage>(PLATFORM_API + '/users/v1', { params });
+  }
+
   resetEnd(): void {
     if (!this.starts) { this.ends = ''; return; }
     const [year, month, day] = this.starts.slice(0, 10).split('-').map(Number);
@@ -174,7 +212,7 @@ export class PlatformToolsComponent implements OnInit {
     this.ends = nextMonth + this.starts.slice(10);
   }
 
-  recoveryEndpoint(user: User): string {
+  recoveryEndpoint(user: PlatformUser): string {
     return PLATFORM_API + '/users/v1/' + user.id + '/recovery';
   }
 
@@ -210,10 +248,9 @@ export class PlatformToolsComponent implements OnInit {
     return [days ? days + ' d' : '', hours ? hours + ' h' : '', rest ? rest + ' min' : ''].filter(Boolean).join(' ');
   }
 
-  roles(value: string): string {
-    const labels: Record<string, string> = { ADMIN_INSTITUCION: 'Administración escolar', GESTOR_USUARIOS: 'Gestor de usuarios',
-      COORDINADOR_ACADEMICO: 'Coordinador académico', DOCENTE: 'Docente', ESTUDIANTE: 'Alumno' };
-    return value ? value.split(', ').map(role => labels[role] ?? role).join(', ') : 'Sin roles vigentes';
+  roles(user: PlatformUser): string {
+    return user.roles ? user.roles.split(', ').map(role => user.principal && role === 'ADMIN_INSTITUCION'
+      ? 'Administrador principal' : memberRoleLabel(role)).join(', ') : 'Sin funciones vigentes';
   }
 
   logout(all = false): void {

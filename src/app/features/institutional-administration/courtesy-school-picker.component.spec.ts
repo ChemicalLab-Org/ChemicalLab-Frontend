@@ -15,6 +15,7 @@ describe('courtesy school picker', () => {
     });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(CourtesySchoolPickerComponent);
+    fixture.detectChanges();
     const picker = fixture.componentInstance;
     const initial = http.expectOne('/api/platform/schools/v1/courtesy-options?search=');
     picker.search('Lima');

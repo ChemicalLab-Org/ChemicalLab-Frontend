@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, ElementRef, inject, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, catchError, map, of, switchMap, timer } from 'rxjs';
-import { ADMINISTRATIVE_LABELS, AdministrativeStatus, SCHOOL_API } from './platform.models';
+import { ADMINISTRATIVE_LABELS, AdministrativeStatus, SCHOOL_API, USER_SUPPORT_API } from './platform.models';
 
 export interface CourtesySchool {
   id: number;
@@ -16,11 +16,11 @@ export interface CourtesySchool {
   host: { '(document:pointerdown)': 'closeOutside($event)', '(focusout)': 'closeOnBlur($event)' },
   template: `
     <div class="management school-picker">
-      <label class="form-label" for="courtesy-school">Colegio verificado</label>
+      <label class="form-label" [for]="inputId()">{{ support() ? 'Colegio' : 'Colegio verificado' }}</label>
       <div class="school-picker__control">
-        <input #searchInput id="courtesy-school" class="input" type="text" role="combobox" aria-autocomplete="list" aria-required="true"
-          [attr.aria-expanded]="expanded()" [attr.aria-controls]="expanded() ? 'courtesy-school-options' : null"
-          [attr.aria-activedescendant]="activeOption() ? 'courtesy-school-' + activeOption()!.id : null"
+        <input #searchInput [id]="inputId()" class="input" type="text" role="combobox" aria-autocomplete="list" aria-required="true"
+          [attr.aria-expanded]="expanded()" [attr.aria-controls]="expanded() ? inputId() + '-options' : null"
+          [attr.aria-activedescendant]="activeOption() ? optionId(activeOption()!.id) : null"
           placeholder="Buscar y seleccionar un colegio" autocomplete="off" maxlength="120"
           [value]="query()" (input)="search($any($event.target).value)" (keydown)="keydown($event)" />
         <button class="btn btn-ghost school-picker__toggle" type="button" tabindex="-1"
@@ -31,9 +31,9 @@ export interface CourtesySchool {
       </div>
       @if (expanded()) {
         <div class="school-picker__popup">
-          <ul id="courtesy-school-options" role="listbox" aria-label="Colegios elegibles" [attr.aria-busy]="loading()">
+          <ul [id]="inputId() + '-options'" role="listbox" aria-label="Colegios elegibles" [attr.aria-busy]="loading()">
             @for (school of options(); track school.id; let index = $index) {
-              <li role="option" [id]="'courtesy-school-' + school.id" [class.active]="index === active()"
+              <li role="option" [id]="optionId(school.id)" [class.active]="index === active()"
                 [attr.aria-selected]="selected()?.id === school.id" (pointerdown)="$event.preventDefault()"
                 (click)="choose(school)">
                 {{ school.name }} <span class="muted">· {{ labels[school.administrativeStatus] }}</span>
@@ -49,12 +49,13 @@ export interface CourtesySchool {
     </div>
   `,
 })
-export class CourtesySchoolPickerComponent {
+export class CourtesySchoolPickerComponent implements OnInit {
   private readonly http = inject(HttpClient);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly searchInput = viewChild.required<ElementRef<HTMLInputElement>>('searchInput');
   private readonly queries = new Subject<string>();
   readonly changed = output<CourtesySchool | null>();
+  readonly support = input(false);
   readonly labels = ADMINISTRATIVE_LABELS;
   readonly query = signal('');
   readonly options = signal<CourtesySchool[]>([]);
@@ -68,7 +69,8 @@ export class CourtesySchoolPickerComponent {
     this.queries.pipe(
       // Switch immediately so an older response cannot repopulate the list during the debounce.
       switchMap(search => (search ? timer(220) : of(0)).pipe(
-        switchMap(() => this.http.get<CourtesySchool[]>(SCHOOL_API + '/courtesy-options', { params: { search } })),
+        switchMap(() => this.http.get<CourtesySchool[]>(this.support() ? USER_SUPPORT_API + '/schools'
+          : SCHOOL_API + '/courtesy-options', { params: { search } })),
         map(options => ({ options, failed: false })),
         catchError(() => of({ options: [], failed: true })),
       )),
@@ -78,8 +80,13 @@ export class CourtesySchoolPickerComponent {
       this.loading.set(false);
       this.failed.set(result.failed);
     });
-    this.load('');
   }
+
+  ngOnInit(): void { this.load(''); }
+
+  inputId(): string { return this.support() ? 'support-school' : 'courtesy-school'; }
+
+  optionId(id: number): string { return this.inputId() + '-' + id; }
 
   search(value: string): void {
     this.query.set(value);
@@ -133,7 +140,7 @@ export class CourtesySchoolPickerComponent {
       const next = event.key === 'ArrowDown' ? (current + 1) % count : current <= 0 ? count - 1 : current - 1;
       this.active.set(next);
       const id = this.options()[next].id;
-      queueMicrotask(() => document.getElementById('courtesy-school-' + id)?.scrollIntoView?.({ block: 'nearest' }));
+      queueMicrotask(() => document.getElementById(this.optionId(id))?.scrollIntoView?.({ block: 'nearest' }));
       return;
     }
     if (event.key === 'Enter' && this.expanded()) {
