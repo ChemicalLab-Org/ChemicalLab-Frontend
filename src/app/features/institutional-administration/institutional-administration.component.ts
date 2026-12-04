@@ -1,3 +1,5 @@
+import { SchoolAccount, SchoolAccountFormComponent, generateTemporaryPassword } from './school-account-form.component';
+import { PlatformCredentialContentComponent } from './platform-recovery.component';
 import { AgreementReviewsComponent } from '../agreements/agreement-reviews.component';
 import { InstitutionalSubscriptionsComponent } from '../institutional-subscriptions/institutional-subscriptions.component';
 import { auditAction } from './school-history';
@@ -36,7 +38,7 @@ interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
+  imports: [SchoolAccountFormComponent, PlatformCredentialContentComponent, AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
   host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
@@ -69,7 +71,14 @@ export class InstitutionalAdministrationComponent implements OnInit {
   mine = false;
   editedMember: Row | null = null;
 
-  private pendingAccount: { fingerprint: string; operationId: string; temporaryPassword: string } | null = null;
+  readonly deliveryPending = signal(false);
+  pendingRequest: { url: string; body: Credentials & { displayName: string; operationId: string } } | null = null;
+  private creationId: string | null = null;
+
+  private get deliveryKey(): string {
+    return 'chemicallab.member.delivery.' + this.auth.currentUser()?.userId + '.' + this.institution;
+  }
+
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reload = new Subject<void>();
@@ -87,7 +96,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
     { key: 'activity', action: 'activity', label: 'Actividad académica', icon: 'insights' },
     { key: 'audit', action: 'audit', label: 'Historial administrativo', icon: 'history' },
   ];
-  readonly roles = ['ESTUDIANTE', 'DOCENTE'];
   readonly roleNames: Record<string, string> = {
     ADMIN_INSTITUCION: 'Administrador institucional', ESTUDIANTE: 'Alumno', DOCENTE: 'Docente', GESTOR_USUARIOS: 'Gestor de usuarios', COORDINADOR_ACADEMICO: 'Coordinador académico',
   };
@@ -125,7 +133,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
   library = 'EVALUATIONS';
   filterMember: number | null = null;
   editing = false;
-  role = 'ESTUDIANTE';
 
   private get scopeUrl(): string { return `${this.root}/institutions/${this.institution}/administration/v1`; }
 
@@ -181,6 +188,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
   changeScope(id: number | null): void {
     this.scopeChange.next();
     this.schoolId.set(id);
+    this.pendingRequest = null;
+    this.credentials.set(null);
+    this.creationId = id === null ? null : sessionStorage.getItem(this.deliveryKey);
+    this.deliveryPending.set(!!this.creationId);
     this.status.set(null);
     this.permissions.set(null);
     this.changeView('summary');
@@ -223,7 +234,9 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   recoverMember(row: Row): void {
     if (window.confirm('Se cerrarán las sesiones de esta cuenta y se emitirá una contraseña temporal.')) {
-      this.issueAccount(this.scopeUrl + '/members/' + row.id + '/temporary-password', { username: '', displayName: '' });
+      this.startDelivery(this.scopeUrl + '/members/' + row.id + '/temporary-password', {
+        username: '', displayName: '', temporaryPassword: generateTemporaryPassword(), operationId: crypto.randomUUID(),
+      });
     }
   }
 
@@ -317,7 +330,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
     const form = new FormData(event.currentTarget as HTMLFormElement);
     const value = (field: string) => String(form.get(field) ?? '');
     const iso = (field: string) => new Date(value(field)).toISOString();
-    const member = { username: value('username'), displayName: value('displayName') };
     let suffix = '';
     let body: object;
     switch (this.view) {
@@ -332,13 +344,9 @@ export class InstitutionalAdministrationComponent implements OnInit {
       case 'MEMBERS':
         if (this.editedMember) {
           this.write(this.http.patch(this.scopeUrl + '/members/' + this.editedMember.id,
-            { displayName: member.displayName }), () => this.editing = false);
+            { displayName: value('displayName') }), () => this.editing = false);
           return;
         }
-        const accountRole = value('accountRole');
-        if (accountRole !== 'ESTUDIANTE' && accountRole !== 'DOCENTE') return;
-        const route = accountRole === 'ESTUDIANTE' ? '/students' : '/teachers';
-        this.issueAccount(this.scopeUrl + route, member);
         return;
       case 'ENROLLMENTS':
       case 'TEACHING':
@@ -360,21 +368,71 @@ export class InstitutionalAdministrationComponent implements OnInit {
     });
   }
 
-  private issueAccount(url: string, member: { username: string; displayName: string }): void {
-    const fingerprint = JSON.stringify({ url, ...member });
-    if (this.pendingAccount?.fingerprint !== fingerprint) {
-      this.pendingAccount = { fingerprint, operationId: crypto.randomUUID(),
-        temporaryPassword: Array.from(crypto.getRandomValues(new Uint8Array(18)),
-          byte => byte.toString(16).padStart(2, '0')).join('') };
+  createAccount(account: SchoolAccount): void {
+    if (this.writing() || this.deliveryPending()) return;
+    const { role, ...member } = account;
+    const operationId = crypto.randomUUID();
+    this.creationId = operationId;
+    sessionStorage.setItem(this.deliveryKey, operationId);
+    this.startDelivery(this.scopeUrl + (role === 'ESTUDIANTE' ? '/students' : '/teachers'), { ...member, operationId });
+  }
+
+  private startDelivery(url: string, body: Credentials & { displayName: string; operationId: string }): void {
+    this.pendingRequest = { url, body };
+    this.deliveryPending.set(true);
+    this.sendDelivery();
+  }
+
+  private sendDelivery(): void {
+    const pending = this.pendingRequest;
+    if (!pending || this.writing()) return;
+    this.writing.set(true);
+    this.error.set('');
+    this.http.post<{ username: string }>(pending.url, pending.body)
+      .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef), finalize(() => this.writing.set(false)))
+      .subscribe({
+        next: result => {
+          this.editing = false;
+          this.credentials.set({ username: result.username, temporaryPassword: pending.body.temporaryPassword });
+          this.reload.next();
+          this.resetRecords();
+        },
+        error: failure => {
+          if (failure.status === 0 || failure.status === 408 || failure.status >= 500) {
+            this.editing = false;
+            this.error.set('No se pudo confirmar la entrega. Recupera las credenciales para reintentar.');
+          } else {
+            this.completeDelivery();
+            this.report(failure);
+          }
+        },
+      });
+  }
+
+  hideDelivery(): void { this.credentials.set(null); }
+
+  completeDelivery(): void {
+    this.credentials.set(null);
+    this.pendingRequest = null;
+    this.creationId = null;
+    this.deliveryPending.set(false);
+    sessionStorage.removeItem(this.deliveryKey);
+  }
+
+  resumeDelivery(): void {
+    if (this.pendingRequest) {
+      this.sendDelivery();
+    } else if (this.creationId) {
+      this.startDelivery(this.scopeUrl + '/deliveries/' + encodeURIComponent(this.creationId) + '/temporary-password', {
+        username: '', displayName: '', temporaryPassword: generateTemporaryPassword(), operationId: crypto.randomUUID(),
+      });
     }
-    const pending = this.pendingAccount;
-    this.write(this.http.post<{ username: string }>(url, {
-      ...member, operationId: pending.operationId, temporaryPassword: pending.temporaryPassword,
-    }), result => {
-      this.credentials.set({ username: result.username, temporaryPassword: pending.temporaryPassword });
-      this.pendingAccount = null;
-      this.editing = false;
-    });
+  }
+
+  applyMemberFilter(): void {
+    this.reload.next();
+    this.page.set({ items: [], nextAfter: null });
+    this.loadRecords();
   }
 
   schoolActive(): boolean {
@@ -394,18 +452,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
   memberState(id: number, state: string): void {
     if (state === 'END' && !window.confirm('¿Dar de baja esta pertenencia y finalizar sus asignaciones?')) return;
     this.write(this.http.patch(`${this.scopeUrl}/members/${id}/state/${state}`, {}));
-  }
-
-  changeRole(row: Row): void {
-    const url = `${this.scopeUrl}/members/${row.id}/roles/${this.role}`;
-    const action = this.hasRole(row) ? 'Revocar' : 'Conceder';
-    if (window.confirm(action + ' la función «' + this.roleNames[this.role] + '» a ' + row.name + '?')) {
-      this.write(this.hasRole(row) ? this.http.delete(url) : this.http.put(url, {}));
-    }
-  }
-
-  hasRole(row: Row): boolean {
-    return typeof row['roles'] === 'string' && row['roles'].split(',').includes(this.role);
   }
 
   close(id: number): void {

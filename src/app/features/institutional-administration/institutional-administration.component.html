@@ -12,15 +12,6 @@
     }
 
   @if (error() && !editing) { <p class="notice error" role="alert">{{ error() }}</p> }
-  @if (credentials(); as issued) {
-    <aside class="notice" aria-label="Credenciales de alta">
-      <p>Entrega estas credenciales a la persona. Deberá cambiar la contraseña al iniciar sesión.</p>
-      <dl><dt>Usuario</dt><dd>{{ issued.username }}</dd>
-        <dt>Contraseña temporal</dt><dd><code>{{ issued.temporaryPassword }}</code></dd></dl>
-      <button type="button" class="btn btn-secondary" (click)="credentials.set(null)">Ocultar</button>
-    </aside>
-  }
-
   @if (access(); as installation) {
     @if (!installation.enabled) {
       <p>La administración institucional está deshabilitada en esta instalación.</p>
@@ -123,17 +114,10 @@
                   </select>
                 </label>
               }
-              @if (view === 'MEMBERS' && permissions()?.roles) {
-                <label>Rol para gestionar
-                  <select id="membership-role" [(ngModel)]="role" [disabled]="writing()">
-                    @for (item of roles; track item) { <option [value]="item">{{ roleNames[item] }}</option> }
-                  </select>
-                </label>
-              }
               @if (view === 'activity' || view === 'audit') {
-                <form class="toolbar" (ngSubmit)="resetRecords()">
+                <form class="member-filter" (ngSubmit)="applyMemberFilter()">
                   <label>Filtrar por miembro
-                    <select name="filterMember" [(ngModel)]="filterMember" (focus)="lookup('MEMBERS')">
+                    <select class="select" name="filterMember" [(ngModel)]="filterMember" (focus)="lookup('MEMBERS')">
                       <option [ngValue]="null">Todos</option>
                       @for (member of choices().MEMBERS?.items ?? []; track member.id) {
                         <option [ngValue]="member.id">{{ member.name }}</option>
@@ -141,16 +125,25 @@
                     </select>
                   </label>
                   @if (choices().MEMBERS?.nextAfter; as cursor) {
-                    <button type="button" (click)="lookup('MEMBERS', cursor)">Más miembros</button>
+                    <button type="button" class="btn btn-secondary" (click)="lookup('MEMBERS', cursor)">Más miembros</button>
                   }
-                  <button type="submit" [disabled]="busy()">Aplicar filtro</button>
+                  <button type="submit" class="btn btn-secondary" [disabled]="busy()">Aplicar filtro</button>
                 </form>
               } @else {
-                <button type="button" class="btn btn-primary" [disabled]="writing()" (click)="showForm()">
+                <button type="button" class="btn btn-primary" [disabled]="writing() || (view === 'MEMBERS' && deliveryPending())" (click)="showForm()">
                   {{ view === 'FACULTIES' ? 'Conceder facultad' : view === 'TEACHING' ? 'Asignar docente' : view === 'MEMBERS' ? 'Crear cuenta' : 'Añadir' }}
                 </button>
               }
             </div>
+            @if (view === 'MEMBERS' && deliveryPending() && !credentials() && !editing) {
+              <div class="actions delivery-notice">
+                <p>Hay una entrega de credenciales pendiente.</p>
+                <button class="btn btn-secondary" type="button" [disabled]="writing()" (click)="resumeDelivery()">
+                  {{ pendingRequest ? 'Recuperar credenciales' : 'Emitir otra contraseña temporal' }}
+                </button>
+                <button class="btn btn-secondary" type="button" [disabled]="writing()" (click)="completeDelivery()">Descartar aviso</button>
+              </div>
+            }
             <div class="table-container"><table class="table">
               <thead><tr>
                 @for (column of columns[view]; track column[0]) { <th scope="col">{{ column[1] }}</th> }
@@ -178,13 +171,8 @@
                         @if (view === 'MEMBERS' && row['state'] !== 'ENDED' && canManageMember(row)) {
                           <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="showForm(row)">Editar</button>
                           @if (row['state'] === 'ACTIVE') {
-                            @if (permissions()?.roles) {
-                              <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="changeRole(row)">
-                                {{ hasRole(row) ? 'Revocar' : 'Conceder' }} · {{ roleNames[role] }}
-                              </button>
-                            }
                             @if ((row['roles'] ?? '').toString().includes('DOCENTE') || (row['roles'] ?? '').toString().includes('ESTUDIANTE')) {
-                              <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="recoverMember(row)">Restablecer contraseña</button>
+                              <button type="button" class="btn btn-secondary" [disabled]="writing() || deliveryPending()" (click)="recoverMember(row)">Restablecer contraseña</button>
                             }
                             <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="memberState(row.id, 'SUSPEND')">Suspender</button>
                           } @else {
@@ -221,7 +209,16 @@
     }
   }
 
-  @if (editing && !platform) {
+  @if (credentials(); as issued) {
+    <app-platform-dialog title="Credenciales temporales" (closed)="hideDelivery()">
+      <app-platform-credential-content [credential]="issued" [copyPassword]="true" (completed)="completeDelivery()" />
+    </app-platform-dialog>
+  } @else if (editing && view === 'MEMBERS' && !editedMember) {
+    <app-platform-dialog title="Crear cuenta" [saving]="writing()" (closed)="editing = false">
+      <app-school-account-form [initialRole]="roleFilter === 'ESTUDIANTE' ? 'ESTUDIANTE' : 'DOCENTE'"
+        [error]="error()" [saving]="writing()" (cancelled)="editing = false" (saved)="createAccount($event)" />
+    </app-platform-dialog>
+  } @else if (editing && !platform) {
     <app-platform-dialog [title]="editedMember ? 'Editar usuario' : view === 'MEMBERS' ? 'Crear cuenta' : heading() || 'Añadir'"
       [saving]="writing()" (closed)="editing = false">
     <form class="entry" ngNativeValidate (submit)="submit($event)">
@@ -231,14 +228,7 @@
         <label>{{ view === 'CLASSES' ? 'Grado, sección y asignatura' : 'Nombre' }} <input name="name" maxlength="200" required></label>
       }
       @if (view === 'MEMBERS') {
-        @if (!editedMember) {
-        <label>Tipo de cuenta <select name="accountRole" [value]="roleFilter === 'ESTUDIANTE' ? 'ESTUDIANTE' : 'DOCENTE'" required>
-          <option value="DOCENTE">Docente</option><option value="ESTUDIANTE">Alumno</option>
-
-        </select></label>
-        <label>Usuario nuevo <input name="username" autocomplete="off" minlength="3" maxlength="64"
-          pattern="[\p{L}0-9][\p{L}\p{M}0-9._\-]*" required></label>
-        } @else { <p>Usuario · {{ editedMember['username'] }}</p> }
+        <p>Usuario · {{ editedMember?.['username'] }}</p>
         <label>Nombre para mostrar <input name="displayName" [value]="editedMember?.name || ''" maxlength="200" required></label>
       }
       @if (view === 'CLASSES') { <label>Código <input name="code" maxlength="64" required></label> }

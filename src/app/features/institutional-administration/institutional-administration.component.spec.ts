@@ -52,4 +52,35 @@ describe('Administración del colegio', () => {
     expect(view.page().items.map(row => row.id)).toEqual([8, 9]);
     http.verify();
   });
+
+  it('permite corregir un usuario ocupado y repite la misma alta si se pierde la respuesta', () => {
+    const { view, http, school } = setup(true, false);
+    http.expectOne(school + '/summary').flush({});
+    http.expectOne(school + '/permissions').flush({ users: true, roles: false, academic: false, library: false });
+    view.changeView('MEMBERS');
+    http.expectOne(school + '/users?after=0').flush({ items: [], nextAfter: null });
+    view.showForm();
+    const account = { role: 'DOCENTE' as const, displayName: 'María', username: 'María',
+      temporaryPassword: 'Temporal para esta prueba' };
+    view.createAccount(account);
+    http.expectOne(school + '/teachers').flush({ message: 'Ese nombre de usuario ya existe.' },
+      { status: 409, statusText: 'Conflict' });
+    expect(view.editing).toBe(true);
+    expect(view.error()).toContain('ya existe');
+    expect(view.deliveryPending()).toBe(false);
+
+    view.createAccount({ ...account, username: 'MarÍa.2' });
+    const interrupted = http.expectOne(school + '/teachers');
+    interrupted.error(new ProgressEvent('error'));
+    expect(view.deliveryPending()).toBe(true);
+    view.resumeDelivery();
+    const retry = http.expectOne(school + '/teachers');
+    expect(retry.request.body).toEqual(interrupted.request.body);
+    retry.flush({ membershipId: 11, username: 'MarÍa.2' });
+    http.expectOne(school + '/users?after=0').flush({ items: [], nextAfter: null });
+    expect(view.credentials()).toEqual({ username: 'MarÍa.2', temporaryPassword: account.temporaryPassword });
+    view.completeDelivery();
+    expect(view.deliveryPending()).toBe(false);
+    http.verify();
+  });
 });

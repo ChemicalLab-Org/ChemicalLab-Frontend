@@ -1,0 +1,7 @@
+@use '../../shared/styles/account-form';
+
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.form-group { min-width: 0; }
+.form-group .btn { align-self: flex-start; }
+.alert { margin-top: var(--space-4); }
+.modal__actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-5); }
