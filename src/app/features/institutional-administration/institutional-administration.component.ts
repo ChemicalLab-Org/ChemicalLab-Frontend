@@ -133,7 +133,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
     if (!this.principal()) return;
     this.http.get<SchoolStatus>(this.scopeUrl + '/school-status')
       .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef))
-      .subscribe({ next: result => this.status.set(result), error: failure => this.report(failure) });
+      .subscribe({ next: result => {
+        this.status.set(result);
+        if (this.selected() === 'summary') this.resetRecords();
+        this.loadSchoolOperations();
+      }, error: failure => this.report(failure) });
   }
 
   refreshAfterAgreement(): void {
@@ -182,7 +186,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.changeView('summary');
     this.loadStatus();
     if (id && this.principal()) this.openRequestedModule();
-    if (id !== null && this.schoolActive()) {
+    if (id !== null && !this.principal()) this.loadSchoolOperations();
+  }
+
+  private loadSchoolOperations(): void {
+    if (this.schoolActive()) {
       this.http.get<Permissions>(this.scopeUrl + '/permissions')
         .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef))
         .subscribe({ next: permissions => { this.permissions.set(permissions); this.openRequestedModule(); }, error: failure => this.report(failure) });
@@ -370,7 +378,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   schoolActive(): boolean {
-    return this.scopes().items.find(row => row.id === this.institution)?.['active'] === true;
+    return this.scopes().items.find(row => row.id === this.institution)?.['active'] === true
+      && (!this.principal() || this.status()?.accepted === true);
   }
 
   logout(all = false): void {

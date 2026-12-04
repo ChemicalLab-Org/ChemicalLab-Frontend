@@ -18,7 +18,8 @@ describe('resumable initial-access routing', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
-  const guard = () => TestBed.runInInjectionContext(() => agreementsGuard({} as never, {} as never));
+  const guard = (institutionalPendingAllowed = false) => TestBed.runInInjectionContext(() =>
+    agreementsGuard({ data: { institutionalPendingAllowed } } as never, {} as never));
   const path = (tree: UrlTree) => TestBed.inject(Router).serializeUrl(tree);
   it('uses the resumable route for temporary accounts before requesting any agreements', () => {
     temporary = true; expect(path(guard() as UrlTree)).toBe('/auth/completar-acceso'); http.expectNone('/api/agreements/account');
@@ -28,6 +29,14 @@ describe('resumable initial-access routing', () => {
     http.expectOne('/api/agreements/account').flush({ enabled: true, globalBlocked: blocked, items: [] });
     expect(blocked ? path(result as UrlTree) : result).toBe(blocked ? '/auth/completar-acceso' : true);
   });
+  it.each([[false, false], [true, true], [true, false]])(
+    'checks pending institutional terms with school route=%s and global block=%s', (schoolRoute, globalBlocked) => {
+      let result: unknown;
+      (guard(schoolRoute) as Observable<unknown>).subscribe(value => result = value);
+      http.expectOne('/api/agreements/account').flush({ enabled: true, globalBlocked, institutionalPending: true, items: [] });
+      if (schoolRoute && !globalBlocked) expect(result).toBe(true);
+      else expect(path(result as UrlTree)).toBe('/auth/completar-acceso');
+    });
   it('does not route to an academic page if conditions cannot be checked', () => {
     let result: unknown; (guard() as Observable<unknown>).subscribe(value => result = value);
     http.expectOne('/api/agreements/account').flush({}, { status: 503, statusText: 'Unavailable' });

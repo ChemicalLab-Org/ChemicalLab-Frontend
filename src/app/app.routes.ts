@@ -111,6 +111,7 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: RoleRedirectComponent,
+    data: { institutionalPendingAllowed: true },
     canActivate: [authGuard, agreementsGuard],
   },
 
@@ -304,10 +305,10 @@ export const routes: Routes = [
 
   {
     path: 'suscripcion-institucional',
-    data: { schoolModule: 'subscription', accountControls: 'sidebar' },
+    data: { schoolModule: 'subscription', accountControls: 'sidebar', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
-    canActivate: [authGuard, temporaryPasswordGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
   },
   {
     path: 'plataforma/cortesias',
@@ -323,7 +324,7 @@ export const routes: Routes = [
   },
   {
     path: 'administracion-institucional',
-    data: { accountControls: 'sidebar' },
+    data: { accountControls: 'sidebar', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
