@@ -1,0 +1,152 @@
+<div class="platform-shell">
+  <app-sidebar [navItems]="nav" [userName]="userName()" [userInitials]="initials()" userRole="Administrador general"
+    [accountActions]="true" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
+  <main class="platform-main management">
+    <header class="heading main__header">
+      <h1 class="main__title">{{ usersModule ? 'Usuarios' : 'Cortesías' }}</h1>
+      @if (usersModule && supportEnabled()) {
+        <button type="button" class="btn btn-primary" (click)="openSupport('create', $event)"
+          [disabled]="loading() || delivery.blocked()">Crear usuario</button>
+      }
+      @if (!usersModule && !detail()) {
+        <button type="button" class="btn btn-primary" (click)="prepare('GRANT', $event)" [disabled]="loading()">Nueva cortesía</button>
+      }
+    </header>
+    @if (error()) { <p class="alert alert-danger page-alert" role="alert">{{ error() }}</p> }
+    @if (savedCourtesy(); as saved) {
+      <div class="alert alert-success page-alert summary" role="status">
+        <p><strong>Cortesía {{ statuses[saved.current.status].toLowerCase() }} en {{ saved.access.name }}.</strong></p>
+        <p>Estado administrativo · {{ administrativeLabels[saved.access.administrativeStatus] }}.
+          Vigencia comercial actual · {{ terms[saved.access.term] }}.</p>
+        @if (accessWarnings[saved.access.administrativeStatus]; as warning) { <p>{{ warning }}</p> }
+        <a routerLink="/administracion-institucional" [queryParams]="{ ficha: saved.current.institutionId }">Abrir ficha del colegio</a>
+      </div>
+    }
+    @if (usersModule) {
+      @if (userNotice()) { <p class="alert alert-success page-alert" role="status">{{ userNotice() }}</p> }
+      @if (userRecovery(); as user) {
+        <app-platform-recovery-form [endpoint]="recoveryEndpoint(user)" [account]="user.name" [username]="user.username"
+          [school]="user.school" [origin]="opener" (cancelled)="closeRecovery()" />
+      } @else if (userSupport(); as support) {
+        <app-platform-user-support [action]="support.action" [user]="support.user" [origin]="opener"
+          (closed)="userSupport.set(null)" (saved)="refreshUsers()" />
+      } @else {
+        <app-platform-delivery [origin]="opener" (recovered)="refreshUsers()" />
+      }
+      <form class="filters" (ngSubmit)="find()">
+        <label class="form-label">Usuario o nombre <input class="input" name="search" [(ngModel)]="search" maxlength="120" /></label>
+        <label class="form-label">Colegio <input class="input" name="school" [(ngModel)]="schoolFilter" maxlength="120" /></label>
+        <button class="btn btn-primary" type="submit" [disabled]="loading()">Consultar</button>
+      </form>
+      <div class="table-container">
+        <table class="table">
+          <thead><tr><th>Persona</th><th>Colegio</th><th>Funciones</th><th>Cuenta</th><th>Pertenencia</th><th>Acciones</th></tr></thead>
+          <tbody>
+            @for (user of users(); track user.id) {
+              <tr><th scope="row"><div class="person-name"><strong>{{ user.name }}</strong><span class="muted">{{ user.username }}</span></div></th>
+                <td>{{ user.school }}</td>
+                <td>{{ roles(user) }}</td><td>{{ user.account_active ? 'Activa' : 'Inactiva' }}</td>
+                <td>{{ user.membership_active ? 'Vigente' : user.membership_current ? 'Suspendida' : 'Inactiva' }}</td>
+                <td>
+                  <div class="support-actions">
+                  @if (supportEnabled() && user.membership_current && user.can_manage) {
+                    <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
+                      (click)="openSupport('edit', $event, user)">Editar</button>
+                    @if (canChangeMembership(user)) {
+                      <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
+                        (click)="openSupport('state', $event, user)">{{ user.membership_active ? 'Suspender pertenencia' : 'Reactivar pertenencia' }}</button>
+                    }
+                  }
+                  @if (user.can_recover) {
+                    <button class="btn btn-secondary btn-sm" type="button" [disabled]="loading() || delivery.blocked()"
+                      (click)="openRecovery(user, $event)">Restablecer acceso</button>
+                  } @else if (!supportEnabled() || !user.membership_current || !user.can_manage) { <span aria-label="Sin acciones disponibles">—</span> }
+                  </div>
+                </td></tr>
+            } @empty { @if (!loading() && usersLoaded()) { <tr><td colspan="6">No se encontraron usuarios.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    } @else if (detail(); as row) {
+      <section class="sheet">
+        <div class="heading"><h2>{{ row.school }}</h2><button class="btn btn-secondary" (click)="close()" [disabled]="loading()">Volver a cortesías</button></div>
+        <dl class="facts">
+          <dt>Estado</dt><dd>{{ statuses[row.status] }}</dd>
+          <dt>Inicio</dt><dd>{{ row.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+          <dt>Vencimiento</dt><dd>{{ row.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</dd>
+          <dt>Duración</dt><dd>{{ duration(row.startsAt, row.endsAt) }}</dd>
+          <dt>Motivo</dt><dd>{{ row.reason }}</dd>
+        </dl>
+        @if (row.status === 'ACTIVE' || row.status === 'SCHEDULED') {
+          <div class="actions">
+            <button class="btn btn-secondary" (click)="prepare('EXTEND', $event)" [disabled]="loading()">Ampliar cortesía</button>
+            <button class="btn btn-secondary" (click)="prepare('WITHDRAW', $event)" [disabled]="loading()">Retirar cortesía</button>
+          </div>
+        }
+      </section>
+      <section class="sheet">
+        <h3>Historial</h3>
+        <ul class="records">
+          @for (event of history(); track $index) {
+            <li>{{ actions[event.action] }} · {{ event.recordedAt | date:'dd/MM/yyyy HH:mm':'-0500' }} · {{ event.reason }}
+              <div class="muted">{{ event.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }} a {{ event.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</div>
+            </li>
+          } @empty { @if (!loading()) { <li>Sin movimientos disponibles.</li> } }
+        </ul>
+      </section>
+    } @else {
+      <form class="filters" (ngSubmit)="find()">
+        <label class="form-label">Colegio <input class="input" name="search" [(ngModel)]="search" maxlength="120" /></label>
+        <label class="form-label">Estado <select class="select" name="status" [(ngModel)]="statusFilter"><option value="">Todos</option>
+          @for (status of filterOptions; track status) { <option [value]="status">{{ statuses[status] }}</option> }
+        </select></label>
+        <button class="btn btn-secondary" type="submit" [disabled]="loading()">Buscar</button>
+      </form>
+      <div class="table-container">
+        <table class="table">
+          <thead><tr><th>Colegio</th><th>Inicio</th><th>Vencimiento</th><th>Duración</th><th>Estado</th></tr></thead>
+          <tbody>
+            @for (row of courtesies(); track row.id) {
+              <tr>
+                <th scope="row"><button type="button" class="text-control" (click)="open(row)" [disabled]="loading()">{{ row.school }}</button></th>
+                <td>{{ row.startsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</td><td>{{ row.endsAt | date:'dd/MM/yyyy HH:mm':'-0500' }}</td>
+                <td>{{ duration(row.startsAt, row.endsAt) }}</td><td><span class="badge badge-info">{{ statuses[row.status] }}</span></td>
+              </tr>
+            } @empty { @if (!loading()) { <tr><td colspan="5">No se encontraron cortesías.</td></tr> } }
+          </tbody>
+        </table>
+      </div>
+    }
+    @if (action(); as current) {
+      <app-platform-dialog #courtesyDialog
+        [title]="current === 'GRANT' ? 'Nueva cortesía' : current === 'EXTEND' ? 'Ampliar cortesía' : 'Retirar cortesía'"
+        [origin]="opener" [saving]="loading()"
+        [dirty]="courtesyDirty" (closed)="action.set(null)">
+      <form class="fields" #entry="ngForm" (ngSubmit)="save()">
+        @if (formError()) { <p class="alert alert-danger" role="alert">{{ formError() }}</p> }
+        @if (current === 'GRANT') {
+          <app-courtesy-school-picker (changed)="school.set($event)" />
+          @if (school(); as target) {
+            @if (accessWarnings[target.administrativeStatus]; as warning) {
+              <p role="status"><strong>{{ administrativeLabels[target.administrativeStatus] }}.</strong> {{ warning }}</p>
+            }
+          }
+          <label class="form-label">Inicio (hora de Lima) <input class="input" type="datetime-local" name="starts" [(ngModel)]="starts" (ngModelChange)="resetEnd()" required /></label>
+        }
+        @if (current !== 'WITHDRAW') {
+          <label class="form-label">Vencimiento (hora de Lima) <input class="input" type="datetime-local" name="ends" [(ngModel)]="ends" required /></label>
+        } @else { <p>La retirada tiene efecto inmediato sobre esta cortesía.</p> }
+        <label class="form-label">Motivo <textarea class="textarea" name="reason" [(ngModel)]="reason" maxlength="500" required></textarea></label>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary" [disabled]="entry.invalid || !reason.trim() || loading() || (current === 'GRANT' && !school())">Confirmar</button>
+          <button type="button" class="btn btn-secondary" (click)="courtesyDialog.requestClose()" [disabled]="loading()">Cancelar</button>
+        </div>
+      </form>
+      </app-platform-dialog>
+    }
+    @if (!detail() && next() !== null) {
+      <button type="button" class="btn btn-secondary" (click)="load(next()!)" [disabled]="loading()">Ver más resultados</button>
+    }
+    @if (loading()) { <p role="status">Consultando…</p> }
+  </main>
+</div>

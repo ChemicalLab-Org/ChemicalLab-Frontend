@@ -1,0 +1,59 @@
+<section class="institutional-agreements" aria-labelledby="institutional-documents-title">
+  <h2 id="institutional-documents-title">{{ personal ? 'Autorizaciones opcionales' : 'Contrato y autorizaciones' }}</h2>
+  <p class="management-description">{{ personal ? 'Consulta las finalidades específicas y modifica tus decisiones cuando lo necesites.' : 'Gestiona los documentos que te corresponden en este colegio.' }}</p>
+  @if (personal) { <p><a routerLink="/privacidad">Volver al aviso de privacidad</a></p> }
+  @if (status()) { <p class="management-success" role="status">{{ status() }}</p> }
+  @if (error()) { <p role="alert">{{ error() }}</p> }
+  @if (overview()) {
+    @for (item of items(); track item.document.id + ':' + item.subjectId) {
+      <article>
+        <h3>{{ item.document.title }}</h3>
+        <p>{{ item.document.institutionName ?? 'Cuenta de ChemicalLab' }} · Versión {{ item.document.version }}</p>
+        @if (item.decisionAuthority === 'GUARDIAN') { <p>Representas a la cuenta {{ item.subjectId }} para esta finalidad.</p> }
+        @if (item.currentAction; as action) { <p>Decisión registrada: {{ actions[action] }}</p> }
+        @else if (item.document.required) { <p>La persona autorizada debe aceptar el contrato para habilitar el colegio.</p> }
+        @if (!item.decisionAuthority && !item.currentAction) { <p>La representación debe ser verificada antes de registrar una aceptación.</p> }
+        <button type="button" [disabled]="saving()" [attr.aria-expanded]="selected() === item" (click)="open(item)">{{ selected() === item ? 'Cerrar documento' : 'Leer documento' }}</button>
+        @if (selected() === item) {
+          @if (text(); as loaded) {
+            <app-agreement-reading [text]="loaded" />
+            @if (item.decisionAuthority && (!item.currentAction || item.document.kind === 'CONSENT')) {
+              <fieldset [disabled]="saving()">
+                <legend>Tu decisión</legend>
+                @if (item.document.kind === 'CONSENT') {
+                  <p>Esta autorización es opcional y se limita a la finalidad descrita.</p>
+                  @if (item.currentAction === 'GRANT') {
+                    <button type="button" (click)="submit(item, 'WITHDRAW')">Retirar autorización</button>
+                  } @else {
+                    <label><input type="checkbox" [checked]="checked()" (change)="checked.set($any($event.target).checked)"> Autorizo esta finalidad.</label>
+                    <div class="actions">
+                      <button type="button" [disabled]="!checked()" (click)="submit(item, 'GRANT')">Registrar autorización</button>
+                      @if (!item.currentAction) { <button type="button" (click)="submit(item, 'DECLINE')">Rechazar autorización</button> }
+                    </div>
+                  }
+                } @else {
+                  <label><input type="checkbox" [checked]="checked()" (change)="checked.set($any($event.target).checked)"> Acepto el contrato en nombre de {{ item.document.institutionName }}.</label>
+                  <div class="actions"><button type="button" [disabled]="!checked()" (click)="submit(item, 'ACCEPT')">Aceptar contrato institucional</button></div>
+                }
+              </fieldset>
+            }
+          } @else { <p role="status">Cargando documento…</p> }
+        }
+      </article>
+    } @empty { <p>{{ personal ? 'No tienes autorizaciones opcionales disponibles.' : 'No hay documentos que puedas gestionar en este colegio.' }}</p> }
+    <details class="management-history" (toggle)="$any($event.target).open && !history().length && !historyLoading() && loadHistory()">
+      <summary>Consultar historial de decisiones</summary>
+      @if (historyLoading()) { <p role="status">Cargando historial…</p> }
+      @if (historyError()) { <p role="alert">No pudimos consultar el historial.</p><button type="button" (click)="loadHistory()">Volver a consultar</button> }
+      <ul>
+        @for (decision of history(); track decision.id) {
+          @if (personal ? decision.document.kind === 'CONSENT' : decision.document.institutionId === institutionId()) {
+            <li>{{ decision.recordedAt | date:'dd/MM/yyyy HH:mm' }} · {{ actions[decision.action] }} · <a [routerLink]="['/mi-cuenta/acuerdos', decision.document.id]">{{ decision.document.title }} (versión {{ decision.document.version }})</a></li>
+          }
+        }
+      </ul>
+      @if (nextBefore(); as before) { <button type="button" [disabled]="historyLoading()" (click)="loadHistory(before)">Ver decisiones anteriores</button> }
+    </details>
+  } @else if (error()) { <button type="button" (click)="loadOverview()">Volver a consultar</button> }
+  @else { <p role="status">Cargando documentos…</p> }
+</section>

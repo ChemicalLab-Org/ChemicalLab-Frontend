@@ -1,0 +1,75 @@
+<app-platform-dialog #dialog [title]="title()" [origin]="origin()" [saving]="saving() || delivery.busy()"
+  [dirty]="dirty" (closed)="close()">
+  @if (delivery.issued(); as credential) {
+    <app-platform-credential-content [credential]="credential" (completed)="complete()" />
+  } @else {
+    <form class="fields" #form="ngForm" (ngSubmit)="submit()">
+      @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+      @if (action() === 'create') {
+        <app-platform-delivery [inline]="true" (recovered)="saved.emit()" />
+        <app-courtesy-school-picker [support]="true" (changed)="selectSchool($event)" />
+        <label class="form-label">Función institucional
+          <select class="select" name="role" [(ngModel)]="role" (ngModelChange)="section = null" required>
+            <option [ngValue]="null">Selecciona una función</option>
+            @for (item of options; track item) { <option [ngValue]="item">{{ labels[item] }}</option> }
+          </select>
+        </label>
+      } @else if (user(); as account) {
+        <div class="person-name">
+          <strong>{{ account.name }}</strong>
+          <span class="muted">{{ account.username }}</span>
+          <span class="muted">{{ account.school }}</span>
+        </div>
+      }
+      @if (action() !== 'state') {
+        <label class="form-label">Nombre completo <input class="input" name="displayName" [(ngModel)]="name" maxlength="200" required /></label>
+        @if (action() === 'create') {
+          <label class="form-label">Nombre de usuario
+            <input class="input" name="username" [(ngModel)]="username" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,63}"
+              autocomplete="off" autocapitalize="off" spellcheck="false" required />
+          </label>
+          <label class="form-label">Correo electrónico (opcional)
+            <input class="input" name="email" type="email" [(ngModel)]="email" email maxlength="254" />
+          </label>
+        }
+        @if (canEditRoles()) {
+          <fieldset>
+            <legend>Funciones institucionales</legend>
+            @for (item of options; track item) {
+              <label class="choice"><input type="checkbox" [checked]="roles.has(item)" (change)="setRole(item, $any($event.target).checked)" />
+                {{ labels[item] }}</label>
+            }
+          </fieldset>
+        }
+        @if (canAssignSection()) {
+          @if (sectionsLoading()) { <p role="status">Buscando secciones…</p> }
+          @else if (sectionsFailed()) {
+            <p role="status">No se pudieron consultar las secciones.
+              <button class="btn btn-secondary btn-sm" type="button" (click)="loadSections()">Reintentar</button>
+            </p>
+          } @else if (sections().length) {
+            <label class="form-label">Agregar a una sección (opcional)
+              <select class="select" name="section" [(ngModel)]="section">
+                <option [ngValue]="null">Sin nueva asignación</option>
+                @for (item of sections(); track item.id) { <option [ngValue]="item.id">{{ item.name }} · {{ item.code }}</option> }
+              </select>
+            </label>
+          }
+        }
+      } @else {
+        <p>{{ user()?.membership_active ? 'Se retirará el acceso asociado a este colegio y se conservará la pertenencia en el historial.' :
+          'Se reactivará la pertenencia. El acceso seguirá sujeto a la habilitación y vigencia comercial del colegio.' }}</p>
+        <label class="choice"><input type="checkbox" name="confirmed" [(ngModel)]="confirmed" /> Confirmo el cambio de pertenencia.</label>
+      }
+      <label class="form-label">Motivo de soporte
+        <textarea class="textarea" name="reason" [(ngModel)]="reason" maxlength="500" required></textarea>
+      </label>
+      <div class="actions end">
+        <button type="button" class="btn btn-secondary" (click)="dialog.requestClose()" [disabled]="saving() || delivery.busy()">Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="form.invalid || !ready()">
+          {{ action() === 'create' ? 'Crear y emitir credenciales' : action() === 'edit' ? 'Guardar cambios' : 'Confirmar' }}
+        </button>
+      </div>
+    </form>
+  }
+</app-platform-dialog>

@@ -10,12 +10,18 @@ export const agreementsGuard: CanActivateFn = () => {
   const router = inject(Router);
   const agreements = inject(AgreementsService);
   if (!auth.hasValidSession()) return router.createUrlTree(['/auth/login']);
-  if (auth.requiresPasswordChange()) return router.createUrlTree(['/auth/change-password']);
-  const review = router.createUrlTree(['/mi-cuenta/acuerdos']);
+  if (auth.requiresPasswordChange()) return router.createUrlTree(['/auth/completar-acceso']);
+  const review = router.createUrlTree(['/auth/completar-acceso']);
 
   return agreements.overview().pipe(
-    map((state) => state.globalBlocked ? review : true),
+    map((state) => (state.globalBlocked || state.institutionalPending) ? review : true),
     // Serve the same Angular build while an earlier backend is still running.
     catchError((error: HttpErrorResponse) => of(error.status === 404 ? true : review)),
   );
+};
+
+// Old password-change links must still enter resumable onboarding for temporary accounts.
+export const passwordChangeEntryGuard: CanActivateFn = () => {
+  return inject(AuthService).requiresPasswordChange()
+    ? inject(Router).createUrlTree(['/auth/completar-acceso']) : true;
 };

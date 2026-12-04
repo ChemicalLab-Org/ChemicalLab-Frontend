@@ -69,7 +69,7 @@ import { AuthResponse } from '../../../shared/models';
         <footer class="brand-footer">
           <span>© 2026 ChemicalLab</span>
           <span class="brand-footer__links">
-            <a href="#">Privacidad</a>
+            <a routerLink="/privacidad">Privacidad</a>
           </span>
         </footer>
       </aside>
@@ -173,8 +173,11 @@ import { AuthResponse } from '../../../shared/models';
               }
             </button>
           </form>
-          <p><a routerLink="/soporte">Ayuda y soporte</a></p>
-          <p><a routerLink="/acuerdos">Documentos de uso y privacidad</a></p>
+          <nav class="access-links" aria-label="Ayuda e información de acceso">
+            <a routerLink="/soporte">Ayuda y soporte</a>
+            <a routerLink="/terminos">Términos de uso</a>
+            <a routerLink="/privacidad">Privacidad</a>
+          </nav>
 
           <div class="hint">
             <span class="hint__icon" aria-hidden="true">
@@ -255,7 +258,7 @@ export class LoginComponent implements OnInit {
       .subscribe((response: AuthResponse) => {
         this.isLoading.set(false);
         if (response.temporaryPassword) {
-          void this.router.navigate(['/auth/change-password']);
+          void this.router.navigate(['/auth/completar-acceso']);
         } else {
           void this.router.navigate(['/dashboard']);
         }

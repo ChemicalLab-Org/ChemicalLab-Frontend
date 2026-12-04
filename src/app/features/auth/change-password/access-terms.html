@@ -1,0 +1,58 @@
+@if (loading()) {
+  <p class="conditions-status" role="status">Preparando las condiciones de acceso…</p>
+} @else if (error()) {
+  <div class="conditions-error" role="alert">
+    <p>{{ error() }}</p>
+    <button type="button" (click)="load()">Volver a consultar</button>
+  </div>
+} @else if (state()?.globalBlocked) {
+  @if (canAccept()) {
+    <div class="conditions">
+      <div class="conditions__choice">
+        <input id="accept-access-terms" type="checkbox" [checked]="checked()" [disabled]="saving()"
+          (change)="checked.set($any($event.target).checked)" />
+        <label for="accept-access-terms">He leído y acepto
+          @for (item of pending(); track item.document.id; let last = $last) {
+            <button class="text-link" type="button" (click)="open(item.document, $event)">{{ pending().length === 1 ? 'los términos de uso' : item.document.title }}</button>{{ last ? '.' : ' y ' }}
+          }
+        </label>
+      </div>
+    </div>
+  } @else {
+    <div class="conditions-error" role="status">
+      <p>Tu colegio debe completar la verificación necesaria para esta aceptación. Contacta con su administrador antes de continuar.</p>
+    </div>
+  }
+}
+
+@if (!loading() && !error() && notice(); as privacyNotice) {
+  <p class="conditions__notice">Conoce cómo tratamos tus datos en el
+    <button class="text-link" type="button" (click)="open(privacyNotice, $event)">aviso de privacidad</button>.
+  </p>
+}
+@if (institutional().length) {
+  <div class="conditions">
+    <div class="conditions__choice">
+      <input id="accept-school-terms" type="checkbox" [checked]="institutionalChecked()" [disabled]="saving()"
+        (change)="institutionalChecked.set($any($event.target).checked)" />
+      <label for="accept-school-terms">Acepto en representación del colegio
+        @for (item of institutional(); track item.document.id; let last = $last) {
+          <button class="text-link" type="button" (click)="open(item.document, $event)">las condiciones de {{ item.document.institutionName }}</button>{{ last ? '.' : ' y ' }}
+        }
+      </label>
+    </div>
+  </div>
+}
+
+<dialog #documentDialog aria-labelledby="access-document-title" (cancel)="$event.preventDefault(); close()">
+  <div class="document-header">
+    <h2 id="access-document-title">{{ reading()?.title }}</h2>
+    <button class="document-close" type="button" (click)="close()" aria-label="Cerrar documento">✕</button>
+  </div>
+  <div class="document-body">
+    @if (text(); as loaded) { <app-agreement-reading [text]="loaded" /> }
+    @else if (readingError()) { <p role="alert">{{ readingError() }}</p> }
+    @else { <p role="status">Cargando documento…</p> }
+  </div>
+  <footer><button type="button" class="document-return" (click)="close()">Volver al formulario</button></footer>
+</dialog>

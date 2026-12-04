@@ -9,6 +9,7 @@ export interface SidebarNavItem {
   readonly icon: string;
   readonly route: string;
   readonly disabled?: boolean;
+  readonly activeWithQuery?: boolean;
   /**
    * Identificador de acción para ítems que no navegan a una ruta (p. ej. "Salir del
    * intento"). Si está presente, al pulsar el ítem se emite `onAction` con este valor en
@@ -22,8 +23,9 @@ export interface SidebarNavItem {
   standalone: true,
   imports: [RouterLink],
   styleUrls: ['./sidebar.component.scss'],
+  host: { '[class.account-sidebar]': 'accountActions' },
   template: `
-    <aside class="sidebar">
+    <aside class="sidebar" [class.sidebar--expanded]="expanded()">
       <div class="sidebar__brand">
         <div class="sidebar__logo">
           <span class="material-icons">science</span>
@@ -34,19 +36,27 @@ export interface SidebarNavItem {
         </div>
       </div>
 
+      @if (accountActions) {
+        <button type="button" class="sidebar__menu" [attr.aria-expanded]="expanded()"
+          (click)="expanded.set(!expanded())">
+          <span class="material-icons" aria-hidden="true">menu</span> Menú
+        </button>
+      }
       <div class="sidebar__divider"></div>
 
       <nav class="sidebar__nav">
         @for (item of navItems; track item.route) {
+          @let active = isActive(item.route, item.activeWithQuery);
           <a
             class="sidebar__nav-item"
-            [class.sidebar__nav-item--active]="isActive(item.route)"
+            [class.sidebar__nav-item--active]="active"
             [class.sidebar__nav-item--disabled]="item.disabled"
             [attr.href]="item.disabled || item.action ? null : item.route"
+            [attr.aria-current]="active ? 'page' : null"
             [attr.title]="item.disabled ? 'Próximamente' : null"
             (click)="onNavClick($event, item)"
           >
-            @if (isActive(item.route)) {
+            @if (active) {
               <span class="sidebar__nav-indicator"></span>
             }
             <span class="material-icons sidebar__nav-icon">{{ item.icon }}</span>
@@ -76,6 +86,25 @@ export interface SidebarNavItem {
           <span class="material-icons sidebar__nav-icon">logout</span>
           <span>Cerrar sesión</span>
         </button>
+        @if (accountActions && !examActive()) {
+          <button type="button" class="sidebar__logout" (click)="accountDialog.showModal()">
+            <span class="material-icons sidebar__nav-icon" aria-hidden="true">manage_accounts</span>
+            <span>Mi cuenta y seguridad</span>
+          </button>
+          <a class="sidebar__nav-item sidebar__privacy" routerLink="/privacidad">Privacidad</a>
+          <dialog #accountDialog class="account-dialog" aria-labelledby="account-title" (close)="confirmAll.set(false)">
+            <h2 id="account-title">Mi cuenta y seguridad</h2>
+            @if (confirmAll()) {
+              <p>Se cerrarán todas las sesiones de tu cuenta, incluida la de este dispositivo.</p>
+              <button type="button" class="account-dialog__primary" (click)="accountDialog.close(); onLogoutAll.emit()">Cerrar sesión en todos los dispositivos</button>
+              <button type="button" (click)="confirmAll.set(false)">Volver</button>
+            } @else {
+              <a routerLink="/auth/change-password" (click)="accountDialog.close()">Cambiar contraseña</a>
+              <button type="button" (click)="confirmAll.set(true)">Cerrar sesión en todos los dispositivos</button>
+              <button type="button" (click)="accountDialog.close()">Cerrar</button>
+            }
+          </dialog>
+        }
       </div>
     </aside>
   `,
@@ -85,6 +114,8 @@ export class SidebarComponent {
   @Input({ required: true }) userName = '';
   @Input({ required: true }) userRole = '';
   @Input({ required: true }) userInitials = '';
+  @Input() accountActions = false;
+  @Output() readonly onLogoutAll = new EventEmitter<void>();
 
   @Output() readonly onLogout = new EventEmitter<void>();
   /** Se emite cuando se pulsa un ítem con `action` (en vez de navegar). */
@@ -92,6 +123,8 @@ export class SidebarComponent {
 
   private readonly router = inject(Router);
   private readonly currentUrl = signal<string>(this.router.url);
+  readonly expanded = signal(false);
+  readonly confirmAll = signal(false);
   protected readonly examActive = inject(ExamSessionService).active;
 
   readonly activeUrl = computed(() => this.currentUrl());
@@ -102,12 +135,13 @@ export class SidebarComponent {
       .subscribe((event) => this.currentUrl.set(event.urlAfterRedirects));
   }
 
-  isActive(route: string): boolean {
+  isActive(route: string, activeWithQuery = false): boolean {
     if (route === '') {
       return false;
     }
 
-    const current = this.activeUrl();
+    const url = this.activeUrl();
+    const current = activeWithQuery ? url.split(/[?#]/, 1)[0] : url;
     if (route === '/') {
       return current === '/' || current === '';
     }

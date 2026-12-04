@@ -4,7 +4,6 @@
       <h1>Suscripción institucional</h1>
       <a routerLink="/administracion-institucional">Administración institucional</a>
     </div>
-    <app-session-controls />
   </header>
 
   @if (issue()) { <p role="alert" class="notice">{{ issue() }}</p> }
@@ -13,7 +12,7 @@
     @if (!data.enabled) {
       <p>La gestión de suscripciones está deshabilitada en esta instalación.</p>
     } @else {
-      <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente cuentas y medios de pago de prueba.</p>
+
       @if (data.schools.length) {
         <label>Institución
           <select [ngModel]="school" [disabled]="writing()" (ngModelChange)="select($event)">
@@ -33,9 +32,14 @@
   @if (overview(); as data) {
     <section>
       <h2>{{ data.name }}</h2>
+      @if (data.mode === 'DISABLED') { <p>Los cobros están deshabilitados en este entorno.</p> }
+      @else { <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente cuentas y medios de pago de prueba.</p> }
+      @if (data.courtesyUntil) {
+        <p><strong>Acceso de cortesía hasta {{ data.courtesyUntil | date:'dd/MM/yyyy HH:mm':'-0500' }}</strong></p>
+      }
       <p>{{ data.plan.name }} · {{ data.plan.monthlyAmount | currency:data.plan.currency:'symbol':'1.2-2' }} al mes</p>
       <dl>
-        <dt>Estado comercial</dt><dd>{{ labels[data.status] || data.status }}</dd>
+        <dt>Estado comercial</dt><dd>{{ data.courtesyUntil && data.status === 'EXPIRED' ? 'Cortesía vigente' : (labels[data.status] || data.status) }}</dd>
         <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitada' : 'Suspendida' }}</dd>
         <dt>Usuarios activos</dt><dd>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</dd>
         <dt>Almacenamiento lógico</dt>

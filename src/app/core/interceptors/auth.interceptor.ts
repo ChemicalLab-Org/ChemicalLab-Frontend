@@ -35,13 +35,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         auth.clearLocalSession();
         if (!router.url.startsWith('/auth/login')) void router.navigateByUrl('/auth/login');
       } else if (error.status === 403 && error.error?.code === 'PASSWORD_CHANGE_REQUIRED') {
-        if (auth.requirePasswordChange() && !router.url.startsWith('/auth/change-password')) {
-          void router.navigateByUrl('/auth/change-password');
+        if (auth.requirePasswordChange() && !router.url.startsWith('/auth/completar-acceso')) {
+          void router.navigateByUrl('/auth/completar-acceso');
         }
       } else if (error.status === 403 && error.error?.code === 'AGREEMENTS_REQUIRED'
         && error.error?.institutionId == null
-        && !router.url.startsWith('/mi-cuenta/acuerdos')) {
-        void router.navigateByUrl('/mi-cuenta/acuerdos');
+        && !router.url.startsWith('/auth/completar-acceso')
+        && !router.url.startsWith('/auth/change-password')) {
+        void router.navigateByUrl('/auth/completar-acceso');
       }
     }
     return throwError(() => error);

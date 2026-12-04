@@ -5,6 +5,7 @@ import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
 export interface Page<T> { items: T[]; nextAfter: number | null; }
+export interface ClassSummary { students: number; createdEvaluations: number; openEvaluations: number }
 export interface ClassChoice {
   institutionId: number;
   institutionName: string;
@@ -122,6 +123,18 @@ export class InstitutionalCatalogApi {
     return this.page(`${this.root}/evaluation-catalog/NEW/v1/classes`, after);
   }
 
+  teacherSchools(): Observable<{ teacherSchools: number }> {
+    return this.http.get<{ teacherSchools: number }>(`${environment.apiUrl}/institution-administration/v1/roles`);
+  }
+
+  rosterSummary(scope: ClassChoice): Observable<ClassSummary> {
+    return this.http.get<ClassSummary>(`${this.base(scope)}/roster/v1`);
+  }
+
+  addStudent(scope: ClassChoice, command: object): Observable<{ membershipId: number; username: string }> {
+    return this.http.post<{ membershipId: number; username: string }>(`${this.base(scope)}/roster/v1/students`, command);
+  }
+
   catalog<T>(scope: ClassChoice, suffix: string, after = 0): Observable<Page<T>> {
     return this.page(`${this.base(scope)}/evaluation-catalog/NEW/v1/${suffix}`, after);
   }
@@ -179,7 +192,7 @@ export abstract class EvaluationView {
         this.busy.set(false);
         if (failure.status === 403) {
           if (failure.error?.code === 'ACADEMIC_AUTHORIZATION_REQUIRED' || failure.error?.code === 'AGREEMENTS_REQUIRED') {
-            this.error.set('Consulta Mis acuerdos y privacidad para conocer la condición pendiente en este colegio.');
+            this.error.set('Este colegio tiene una condición de acceso pendiente. Contacta con su administrador. Puedes seleccionar otro colegio disponible.');
           } else {
             this.error.set(forbidden ?? 'El permiso, el estado o la ventana académica ya no permiten esta operación.');
           }

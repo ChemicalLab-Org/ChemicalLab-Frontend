@@ -17,6 +17,9 @@ export const roleGuard: CanActivateFn = (route: ActivatedRouteSnapshot) => {
 
   const allowedRoles = route.data['roles'] as UserRole[];
 
+  if (authService.currentUser()?.institutionalInstallation && currentRole === 'INSTITUCIONAL' &&
+      ['periodic-table', 'compounds'].includes(route.routeConfig?.path ?? '')) return true;
+
   if (authService.currentUser()?.institutionalInstallation &&
       (route.routeConfig?.path?.startsWith('admin/') || route.routeConfig?.path === 'admin-dashboard' ||
        route.routeConfig?.path === 'teacher/students' || route.routeConfig?.path === 'teacher/passwords')) {

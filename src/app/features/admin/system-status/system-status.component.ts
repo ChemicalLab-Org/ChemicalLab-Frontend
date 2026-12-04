@@ -3,7 +3,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { SystemStatusService, SystemHealth, ServiceStatus } from '../../../core/services/system-status.service';
 import { SidebarComponent, SidebarNavItem } from '../../../shared/components/sidebar/sidebar.component';
-import { ADMIN_NAV_ITEMS } from '../../../shared/components/sidebar/admin-nav';
+import { PLATFORM_NAV_ITEMS } from '../../../shared/components/sidebar/platform-nav';
 import { AuthResponse } from '../../../shared/models';
 
 @Component({
@@ -18,7 +18,7 @@ import { AuthResponse } from '../../../shared/models';
         [userName]="userName()"
         [userRole]="userRole"
         [userInitials]="userInitials()"
-        (onLogout)="handleLogout()"
+        [accountActions]="true" (onLogout)="handleLogout()" (onLogoutAll)="handleLogout(true)"
       />
 
       <main class="main">
@@ -103,16 +103,6 @@ import { AuthResponse } from '../../../shared/models';
             </div>
           </div>
 
-          <!-- Versión -->
-          <div class="status-card">
-            <div class="status-card__header">
-              <div class="status-card__icon">
-                <span class="material-icons">info_outline</span>
-              </div>
-            </div>
-            <div class="status-card__label">Versión del sistema</div>
-            <div class="status-card__version">v1.0.0 — MVP</div>
-          </div>
         </section>
 
         @if (!loading() && health() !== null) {
@@ -122,47 +112,7 @@ import { AuthResponse } from '../../../shared/models';
           </div>
         }
 
-        <section class="info-section">
-          <div class="section-label">Información del sistema</div>
-          <div class="info-grid">
-            <div class="info-col">
-              <div class="info-row">
-                <span class="info-key">Entorno</span>
-                <span class="info-val">{{ envLabel }}</span>
-              </div>
-              <div class="info-row">
-                <span class="info-key">Frontend</span>
-                <span class="info-val info-val--mono">Angular 18</span>
-              </div>
-              <div class="info-row">
-                <span class="info-key">Estado general</span>
-                <span class="info-val"
-                  [class.text-success]="isOperativo()"
-                  [class.text-danger]="!isOperativo() && !loading()">
-                  {{ estadoGeneral() }}
-                </span>
-              </div>
-            </div>
-            <div class="info-col">
-              <div class="info-row">
-                <span class="info-key">Backend</span>
-                <span class="info-val info-val--mono">Spring Boot</span>
-              </div>
-              <div class="info-row">
-                <span class="info-key">Base de datos</span>
-                <span class="info-val info-val--mono">PostgreSQL 15</span>
-              </div>
-              <div class="info-row">
-                <span class="info-key">Última revisión</span>
-                <span class="info-val info-val--mono">{{ loading() ? '…' : checkedAtLabel() }}</span>
-              </div>
-            </div>
-          </div>
-          <div class="deploy-note">
-            La validación se realiza contra la API configurada en el entorno.<br>
-            Este sistema puede operar en red local, institucional o con reverse proxy — no requiere dominio público.
-          </div>
-        </section>
+
       </main>
     </div>
   `,
@@ -172,9 +122,9 @@ export class SystemStatusComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly statusService = inject(SystemStatusService);
 
-  readonly navItems: readonly SidebarNavItem[] = ADMIN_NAV_ITEMS;
+  readonly navItems: readonly SidebarNavItem[] = PLATFORM_NAV_ITEMS;
 
-  readonly userRole = 'Admin';
+  readonly userRole = 'Administrador general';
 
   private readonly storedUser = signal<AuthResponse | null>(this.readStoredUser());
 
@@ -187,7 +137,7 @@ export class SystemStatusComponent implements OnInit {
   readonly checkedAtLabel = computed<string>(() => {
     const h = this.health();
     if (h === null) return '—';
-    return h.checkedAt.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    return h.checkedAt.toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   });
 
   readonly isOperativo = computed<boolean>(() => {
@@ -204,10 +154,6 @@ export class SystemStatusComponent implements OnInit {
     if (h.database.status === 'con-problemas') return 'Con problemas';
     return 'Operativo';
   });
-
-  readonly envLabel: string = typeof window !== 'undefined' && window.location.hostname !== 'localhost'
-    ? 'Producción / Institucional'
-    : 'Desarrollo local';
 
   infoNoteClass(): string {
     const h = this.health();
@@ -274,8 +220,8 @@ export class SystemStatusComponent implements OnInit {
     return 'No disponible';
   }
 
-  handleLogout(): void {
-    this.authService.logout();
+  handleLogout(all = false): void {
+    this.authService.logout(all);
     void this.router.navigateByUrl('/auth/login');
   }
 

@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { AdminLogsService } from '../../../core/services/admin-logs.service';
 import { SidebarComponent, SidebarNavItem } from '../../../shared/components/sidebar/sidebar.component';
-import { ADMIN_NAV_ITEMS } from '../../../shared/components/sidebar/admin-nav';
+import { PLATFORM_NAV_ITEMS } from '../../../shared/components/sidebar/platform-nav';
 import {
   ACTOR_ROLE_LABELS,
   AuditLogFilters,
@@ -34,13 +34,13 @@ const PAGE_SIZE = 20;
         [userName]="userName()"
         [userRole]="userRole"
         [userInitials]="userInitials()"
-        (onLogout)="handleLogout()"
+        [accountActions]="true" (onLogout)="handleLogout()" (onLogoutAll)="handleLogout(true)"
       />
 
       <main class="main">
         <header class="main__header">
           <div>
-            <h1 class="main__title">Logs del sistema</h1>
+            <h1 class="main__title">Registros técnicos</h1>
             <p class="main__subtitle">
               Consulta eventos importantes registrados durante el uso de la plataforma.
             </p>
@@ -130,7 +130,7 @@ const PAGE_SIZE = 20;
               <input
                 class="field__control"
                 type="text"
-                placeholder="Usuario, recurso o descripción…"
+                placeholder="Código de evento"
                 [ngModel]="search()"
                 (ngModelChange)="search.set($event)"
                 (keyup.enter)="applyFilters()"
@@ -184,7 +184,6 @@ const PAGE_SIZE = 20;
                   <th>Categoría</th>
                   <th>Evento</th>
                   <th>Severidad</th>
-                  <th>Usuario actor</th>
                   <th>Rol</th>
                   <th>Recurso afectado</th>
                   <th>Descripción</th>
@@ -202,7 +201,6 @@ const PAGE_SIZE = 20;
                         <span class="dot"></span>{{ severityLabel(log.severity) }}
                       </span>
                     </td>
-                    <td>{{ log.actorUsername ?? '—' }}</td>
                     <td>{{ log.actorRole ? roleLabel(log.actorRole) : '—' }}</td>
                     <td>{{ log.targetLabel ?? '—' }}</td>
                     <td class="desc">{{ log.description ?? '—' }}</td>
@@ -248,17 +246,7 @@ const PAGE_SIZE = 20;
               </span>
             </div>
             <div class="detail-row"><span class="detail-key">Fecha completa</span><span class="detail-val mono">{{ formatDateFull(log.createdAt) }}</span></div>
-            <div class="detail-row"><span class="detail-key">Usuario actor</span><span class="detail-val">{{ log.actorUsername ?? '—' }}</span></div>
             <div class="detail-row"><span class="detail-key">Rol del actor</span><span class="detail-val">{{ log.actorRole ? roleLabel(log.actorRole) : '—' }}</span></div>
-            <div class="detail-row"><span class="detail-key">ID del actor</span><span class="detail-val mono">{{ log.actorUserId ?? '—' }}</span></div>
-            <div class="detail-row"><span class="detail-key">Recurso</span><span class="detail-val">{{ log.targetType ?? '—' }}</span></div>
-            <div class="detail-row"><span class="detail-key">ID del recurso</span><span class="detail-val mono">{{ log.targetId ?? '—' }}</span></div>
-            <div class="detail-row"><span class="detail-key">Etiqueta del recurso</span><span class="detail-val">{{ log.targetLabel ?? '—' }}</span></div>
-            <div class="detail-row"><span class="detail-key">Acción</span><span class="detail-val">{{ log.action ?? '—' }}</span></div>
-            <div class="detail-row detail-row--block"><span class="detail-key">Descripción</span><span class="detail-val">{{ log.description ?? '—' }}</span></div>
-            @if (log.metadata) {
-              <div class="detail-row detail-row--block"><span class="detail-key">Metadata</span><span class="detail-val mono">{{ log.metadata }}</span></div>
-            }
           </div>
         </div>
       </div>
@@ -270,15 +258,13 @@ export class AdminLogsComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly logsService = inject(AdminLogsService);
 
-  readonly navItems: readonly SidebarNavItem[] = ADMIN_NAV_ITEMS;
+  readonly navItems: readonly SidebarNavItem[] = PLATFORM_NAV_ITEMS;
 
-  readonly userRole = 'Admin';
+  readonly userRole = 'Administrador general';
 
-  readonly categoryOptions: readonly LogCategory[] = [
-    'AUTH', 'USER_MANAGEMENT', 'CONCEPT_CONTENT', 'EVALUATION', 'RESULTS', 'ADMIN', 'SYSTEM',
-  ];
   readonly severityOptions: readonly LogSeverity[] = ['INFO', 'WARNING', 'ERROR'];
-  readonly roleOptions: readonly UserRole[] = ['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'];
+  readonly categoryOptions: readonly LogCategory[] = ['AUTH', 'SYSTEM'];
+  readonly roleOptions: readonly UserRole[] = ['ADMINISTRADOR', 'INSTITUCIONAL', 'DOCENTE', 'ESTUDIANTE'];
   readonly eventTypeOptions: readonly LogEventType[] = [
     'LOGIN_SUCCESS', 'LOGIN_FAILED', 'USER_CREATED', 'USER_DEACTIVATED', 'USER_REACTIVATED',
     'PASSWORD_RESET', 'CONCEPT_CREATED', 'CONCEPT_PUBLISHED', 'CONCEPT_ASSIGNED',
@@ -453,8 +439,8 @@ export class AdminLogsComponent implements OnInit {
     });
   }
 
-  handleLogout(): void {
-    this.authService.logout();
+  handleLogout(all = false): void {
+    this.authService.logout(all);
     void this.router.navigateByUrl('/auth/login');
   }
 

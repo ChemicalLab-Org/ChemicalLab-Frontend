@@ -3,7 +3,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { HttpClient } from '@angular/common/http';
+import { environment } from '../../../environments/environment';
 import { AgreementsService, ReviewEntry, ReviewPermissions } from '../../core/services/agreements.service';
 
 @Component({
@@ -13,16 +15,18 @@ import { AgreementsService, ReviewEntry, ReviewPermissions } from '../../core/se
 })
 export class AgreementReviewsComponent {
   private readonly agreements = inject(AgreementsService);
+  private readonly http = inject(HttpClient);
+  private readonly route = inject(ActivatedRoute);
+  protected readonly members = signal<{ id: number; name: string }[]>([]);
+  protected readonly nextMember = signal<number | null>(null);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly permissions = signal<ReviewPermissions | null>(null);
   protected readonly entries = signal<ReviewEntry[] | null>(null);
   protected readonly busy = signal(false);
   protected readonly status = signal('');
   protected readonly error = signal('');
-  protected type: 'directors' | 'families' = 'families';
   protected institution: number | null = null;
   protected membership: number | null = null;
-  protected documentId: number | null = null;
   protected result = '';
   protected basis = '';
   protected reference = '';
@@ -42,7 +46,10 @@ export class AgreementReviewsComponent {
     this.agreements.reviewPermissions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (permissions) => {
         this.permissions.set(permissions);
-        if (!permissions.platform && permissions.schools.length === 1) this.institution = permissions.schools[0].id;
+        const linkedSchool = Number(this.route.snapshot.queryParamMap.get('colegio'));
+        if (permissions.platform && linkedSchool > 0) this.institution = linkedSchool;
+        else if (permissions.schools.length === 1) this.institution = permissions.schools[0].id;
+        this.schoolChanged();
       },
       error: () => this.error.set('No se pudieron consultar tus facultades de revisión.'),
     });
@@ -54,17 +61,33 @@ export class AgreementReviewsComponent {
     this.status.set('');
   }
 
-  protected changeType() {
-    this.result = '';
+  protected schoolChanged() {
+    this.membership = null;
+    this.members.set([]);
+    this.nextMember.set(null);
     this.changeScope();
+    this.loadMembers();
+  }
+
+  protected loadMembers(after = 0) {
+    const school = this.institution;
+    if (!school) return;
+    this.http.get<{ id: number; name: string }[]>(environment.apiUrl + '/agreements/review/families/' + school,
+      { params: { after } }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: rows => {
+        if (school !== this.institution) return;
+        this.members.update(previous => [...(after ? previous : []), ...rows.slice(0, 20)]);
+        this.nextMember.set(rows.length > 20 ? rows[19].id : null);
+      },
+      error: failure => this.showFailure(failure),
+    });
   }
 
   protected load(before?: number) {
-    if (!this.institution || !this.membership || (this.type === 'directors' && !this.documentId)) return;
+    if (!this.institution || !this.membership) return;
     this.busy.set(true);
     this.error.set('');
-    this.agreements.reviewHistory(this.type, this.institution, this.membership,
-      this.type === 'directors' ? this.documentId ?? undefined : undefined, before)
+    this.agreements.reviewHistory('families', this.institution, this.membership, undefined, before)
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: (rows) => {
           this.entries.update((current) => before ? [...(current ?? []), ...rows] : rows);
@@ -84,17 +107,15 @@ export class AgreementReviewsComponent {
       result: this.result,
       evidenceReference: this.reference.trim(),
       validUntil,
-      ...(this.type === 'directors' ? { documentId: this.documentId } : {
-        basis: this.result === 'VERIFIED' ? this.basis : null,
-      }),
+      basis: this.result === 'VERIFIED' ? this.basis : null,
     };
-    const key = JSON.stringify([this.type, this.institution, this.membership, input]);
+    const key = JSON.stringify([this.institution, this.membership, input]);
     const requestId = this.pending?.key === key ? this.pending.id : crypto.randomUUID();
     this.pending = { key, id: requestId };
     this.busy.set(true);
     this.error.set('');
     this.status.set('');
-    this.agreements.recordReview(this.type, this.institution, this.membership, { ...input, requestId })
+    this.agreements.recordReview('families', this.institution, this.membership, { ...input, requestId })
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => {
           this.pending = null;

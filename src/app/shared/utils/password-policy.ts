@@ -1,6 +1,6 @@
 import { AbstractControl, ValidationErrors } from '@angular/forms';
 
-export const PASSWORD_GUIDANCE = 'Usa entre 15 y 128 caracteres Unicode (máximo 512 bytes UTF-8). Se permiten espacios; evita contraseñas comunes o repetidas.';
+export const PASSWORD_GUIDANCE = 'Usa entre 15 y 128 caracteres. Elige una contraseña única y evita combinaciones comunes.';
 
 /** Count Unicode code points, not UTF-16 units. The server also checks its local blocklist. */
 export function passwordPolicyValidator(control: AbstractControl): ValidationErrors | null {

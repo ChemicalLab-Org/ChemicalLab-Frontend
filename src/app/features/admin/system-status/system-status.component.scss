@@ -273,3 +273,9 @@
   color: var(--color-neutral-500);
   line-height: 1.6;
 }
+
+
+@media (max-width: 700px) {
+  .layout { flex-direction: column; min-height: 100dvh; }
+  .main { padding: 1rem; width: 100%; min-width: 0; }
+}

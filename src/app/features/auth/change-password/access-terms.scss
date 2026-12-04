@@ -1,0 +1,21 @@
+:host { display: block; color: var(--color-neutral-700); font-family: var(--font-sans); }
+.conditions { border: 1px solid var(--color-primary-100); border-radius: 12px; padding: 1rem; background: var(--color-primary-50); }
+.conditions__choice { display: flex; align-items: flex-start; gap: .65rem; font-size: .875rem; line-height: 1.6; }
+input[type=checkbox] { flex: 0 0 auto; width: 1.125rem; height: 1.125rem; margin: .2rem 0 0; accent-color: var(--color-primary-700); cursor: pointer; }
+label { cursor: pointer; }
+.conditions__notice { margin: .65rem 0 0 1.775rem; font-size: .8125rem; line-height: 1.6; color: var(--color-neutral-600); }
+.text-link { display: inline; padding: 0; background: transparent; border: 0; font: inherit; font-weight: 600; color: var(--color-primary-800); text-decoration: underline; text-underline-offset: .15em; cursor: pointer; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--color-primary-600); outline-offset: 3px; }
+.conditions-status { font-size: .875rem; color: var(--color-neutral-600); }
+.conditions-error { font-size: .875rem; padding: .75rem; background: #fff6ee; border-radius: 10px; line-height: 1.5; }
+.conditions-error p { margin: 0 0 .5rem; }
+.conditions-error button { font: inherit; color: var(--color-primary-800); }
+dialog { width: min(42rem, calc(100vw - 2rem)); max-height: min(85dvh, 52rem); border: 0; border-radius: 18px; padding: 0; color: var(--color-neutral-800); box-shadow: 0 24px 80px #0c372f33; }
+dialog::backdrop { background: #102f3dcc; }
+.document-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 1rem; padding: 1.25rem 1.5rem; border-bottom: 1px solid var(--color-neutral-200); }
+h2 { margin: .2rem 0; font-size: 1.25rem; line-height: 1.4; color: var(--color-primary-900); }
+.document-close { flex-shrink: 0; background: var(--color-neutral-100); border: 0; width: 2.25rem; height: 2.25rem; border-radius: 50%; font: inherit; cursor: pointer; }
+.document-body { padding: 1.25rem 1.5rem; overflow-wrap: anywhere; }
+footer { padding: 1rem 1.5rem; border-top: 1px solid var(--color-neutral-200); text-align: right; }
+.document-return { background: var(--color-primary-700); border: 0; border-radius: 8px; padding: .7rem 1rem; color: white; font: inherit; cursor: pointer; }
+@media (max-width: 480px) { .conditions__notice { margin-left: 0; } .document-header, .document-body, footer { padding: 1rem; } }

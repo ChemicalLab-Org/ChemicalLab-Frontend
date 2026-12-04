@@ -1,15 +1,15 @@
 # Acuerdos y privacidad en Angular
 
-**Documentos de uso y privacidad** abre `/acuerdos` desde el inicio de sesión. **Mis acuerdos y privacidad** abre `/mi-cuenta/acuerdos` desde los controles de sesión. La página presenta el texto antes de la decisión, el colegio o la cuenta a que corresponde y el vínculo a la versión que consta en el historial. Cada finalidad admite sus propias decisiones. El aviso permite dejar una constancia voluntaria.
+El flujo vigente se describe en [Primer ingreso y documentos de uso](alta-inicial.md). La aceptación personal forma parte de `/auth/completar-acceso`; el panel general anterior fue retirado. El login enlaza directamente a términos, privacidad y ayuda.
 
-El backend verifica el acceso. Angular consulta el estado al abrir rutas protegidas y vuelve al panel de acuerdos ante una condición pendiente en HTTP. Un colegio con una autorización familiar pendiente queda identificado en la cuenta. Cuando el servidor reconoce facultades de revisión, **Revisar representación y autorizaciones** muestra el historial y el formulario correspondiente.
+El backend conserva la verificación de acceso y las evidencias por versión. Las condiciones personales pendientes llevan al acceso breve. Las condiciones de un colegio no impiden seleccionar otro colegio autorizado. Los contratos y las revisiones familiares se gestionan desde administración institucional; las finalidades opcionales mantienen su consulta y retirada independiente.
 
 Las cuentas de estudiante que usan los resultados individuales previos a la instalación institucional pueden abrir **Mis resultados** desde los controles de sesión. Se aplican las reglas existentes de visibilidad académica y contraseña temporal.
 
-En una copia local, ejecuta `npm ci` y `npm run build:colegio`. Usa el iniciador de PostgreSQL desechable del backend con `-Administration -Agreements`. El recorrido de navegador requiere un conjunto ficticio recién iniciado.
+En una copia local, ejecuta `npm ci` y `npm run build:colegio`. Usa el iniciador de PostgreSQL desechable del backend con `-Administration -Agreements`. Para comprobar el primer ingreso se necesita una cuenta con contraseña temporal, no una cuenta del fixture que ya tenga contraseña permanente.
 
 ```text
-node tools/verify-institutional-journey.mjs <runDirectory>/browser <browser.exe> dist/chemical-lab-frontend/browser agreements
+node node_modules/@angular/cli/bin/ng.js test --watch=false --include 'src/app/features/auth/change-password/access-setup.spec.ts' --include 'src/app/features/agreements/document-pages.spec.ts' --include 'src/app/core/guards/agreements.guard.spec.ts'
 ```
 
-El recorrido verifica la lectura pública, el cambio de contraseña temporal, la navegación directa a rutas protegidas, las casillas vacías, la aceptación por cuenta y por colegio, las decisiones opcionales ficticias, el historial y el cierre de sesión. La herramienta deja las métricas y el resultado en la carpeta de prueba. La publicación de documentos definitivos y las facultades de revisión se gestionan en el backend.
+Las pruebas verifican la aceptación inicial, los reintentos después del cambio de contraseña, los conflictos de versión, la consulta de documentos, el contrato por colegio y la retirada opcional. El recorrido manual de navegador se realiza con el backend real y los textos ficticios. El corredor histórico `tools/agreements-browser-journey.mjs` se conserva como evidencia de la interfaz anterior y no constituye la prueba vigente del alta simplificada. La publicación de textos definitivos y las facultades de revisión siguen gestionándose en el backend.

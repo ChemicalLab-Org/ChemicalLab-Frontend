@@ -8,6 +8,7 @@ import {
   computed,
   inject,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -18,16 +19,18 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { catchError, EMPTY } from 'rxjs';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { catchError, EMPTY, finalize, of, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
+import { AgreementOverview } from '../../../core/services/agreements.service';
+import { AccessTermsComponent } from './access-terms.component';
 
 type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
 
 @Component({
   selector: 'app-change-password',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, AccessTermsComponent],
   styleUrl: './change-password.component.scss',
   template: `
     <div class="reset">
@@ -55,19 +58,18 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
         <div class="brand-body">
           <span class="brand-pill">
             <span class="brand-pill__dot" aria-hidden="true"></span>
-            Paso de seguridad
+            {{ initialSetup ? (passwordStage() ? 'Tu primer acceso' : 'Condiciones de acceso') : 'Seguridad de la cuenta' }}
           </span>
-          <h2 class="brand-body__headline">Protege tu cuenta</h2>
+          <h2 class="brand-body__headline">{{ initialSetup ? 'Tu espacio para aprender' : 'Protege tu cuenta' }}</h2>
           <p class="brand-body__desc">
-            Usa una contraseña propia. Este cambio cerrará tus otras sesiones
-            y mantendrá abierta una nueva sesión en este navegador.
+            {{ initialSetup ? 'Completa este paso para comenzar a usar ChemicalLab con tu propia cuenta.' : 'Usa una contraseña propia. Este cambio cerrará tus otras sesiones y mantendrá abierta una nueva sesión en este navegador.' }}
           </p>
         </div>
 
         <footer class="brand-footer">
           <span>© 2026 ChemicalLab</span>
           <span class="brand-footer__links">
-            <a href="#">Privacidad</a>
+            <a routerLink="/privacidad" target="_blank" rel="noopener">Privacidad</a>
           </span>
         </footer>
       </aside>
@@ -75,21 +77,22 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
       <section class="reset__form-wrap">
         <div class="reset__form">
           <div class="reset__heading">
-            <h1>Cambia tu contraseña</h1>
-            <p>Al cambiarla se cerrarán tus otras sesiones.</p>
+            <h1>{{ initialSetup ? (passwordStage() ? 'Configura tu cuenta' : 'Antes de comenzar') : 'Cambia tu contraseña' }}</h1>
+            <p>{{ passwordStage() ? (initialSetup ? 'Elige una contraseña personal y revisa las condiciones de acceso.' : 'Al cambiarla se cerrarán tus otras sesiones.') : 'Revisa las condiciones de acceso para continuar a tu espacio.' }}</p>
           </div>
 
           @if (errorMessage(); as msg) {
             <div class="alert" role="alert">
               <span class="alert__icon" aria-hidden="true">!</span>
               <div>
-                <p class="alert__title">No se pudo guardar la contraseña</p>
+                <p class="alert__title">{{ passwordStage() ? 'No se pudo guardar la contraseña' : 'No se pudo completar el acceso' }}</p>
                 <p class="alert__msg">{{ msg }}</p>
               </div>
             </div>
           }
 
           <form [formGroup]="form" (ngSubmit)="onSubmit()" novalidate>
+            @if (passwordStage()) {
             <!-- Contraseña temporal -->
             <div class="field">
               <label class="field__label" for="currentPassword">Contraseña actual</label>
@@ -105,6 +108,7 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
                   class="field__input field__input--with-action"
                   [type]="showCurrent() ? 'text' : 'password'"
                   placeholder="Tu contraseña actual"
+                  autocomplete="current-password"
                   formControlName="currentPassword"
                 />
                 <button
@@ -145,6 +149,7 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
                   class="field__input field__input--with-action"
                   [type]="showNew() ? 'text' : 'password'"
                   placeholder="Crea una nueva contraseña"
+                  autocomplete="new-password"
                   formControlName="newPassword"
                 />
                 <button
@@ -198,6 +203,7 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
                   [class.is-error]="showMismatch()"
                   [type]="showConfirm() ? 'text' : 'password'"
                   placeholder="Repítela para confirmar"
+                  autocomplete="new-password"
                   formControlName="confirmPassword"
                 />
                 <button
@@ -246,6 +252,12 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
               </span>
               <span>{{ passwordGuidance }}</span>
             </div>
+            }
+
+            @if (passwordSaved()) {
+              <p class="setup-saved" role="status">Tu contraseña ya está guardada. Solo falta completar la aceptación para continuar.</p>
+            }
+            <app-access-terms (loaded)="onTermsLoaded($event)" />
 
             @if (retryRemaining() > 0) {
               <p role="status" aria-live="polite">Espera {{ retryRemaining() }} segundos para volver a intentarlo.</p>
@@ -253,12 +265,12 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
             <button
               type="submit"
               class="btn-primary"
-              [disabled]="isLoading() || form.invalid || retryRemaining() > 0"
+              [disabled]="isLoading() || (passwordStage() && form.invalid) || !accessTerms()?.canContinue() || retryRemaining() > 0"
             >
               @if (isLoading()) {
                 <span>Guardando…</span>
               } @else {
-                <span>Guardar y continuar</span>
+                <span>{{ initialSetup ? (passwordStage() ? 'Guardar y comenzar' : 'Aceptar y continuar') : 'Guardar y continuar' }}</span>
                 <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M5 12h14" />
                   <path d="m13 6 6 6-6 6" />
@@ -266,7 +278,10 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
               }
             </button>
           </form>
-          <p><a routerLink="/soporte">Ayuda y soporte</a></p>
+          <nav class="setup-links" aria-label="Ayuda e información">
+            <a routerLink="/soporte" target="_blank" rel="noopener">Ayuda y soporte</a>
+            <a routerLink="/privacidad" target="_blank" rel="noopener">Privacidad</a>
+          </nav>
         </div>
       </section>
     </div>
@@ -280,6 +295,11 @@ export class ChangePasswordComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly route = inject(ActivatedRoute);
+  readonly initialSetup = this.route.snapshot.data['onboarding'] === true || this.authService.requiresPasswordChange();
+  readonly passwordStage = signal(this.route.snapshot.data['onboarding'] !== true || this.authService.requiresPasswordChange());
+  readonly passwordSaved = signal(false);
+  readonly accessTerms = viewChild(AccessTermsComponent);
 
   readonly form: FormGroup = this.fb.nonNullable.group(
     {
@@ -357,7 +377,8 @@ export class ChangePasswordComponent implements OnInit {
   onSubmit(): void {
     this.confirmTouched.set(true);
 
-    if (this.form.invalid || this.isLoading() || this.retryRemaining() > 0) {
+    const terms = this.accessTerms();
+    if ((this.passwordStage() && this.form.invalid) || !terms?.canContinue() || this.isLoading() || this.retryRemaining() > 0) {
       this.form.markAllAsTouched();
       return;
     }
@@ -372,19 +393,36 @@ export class ChangePasswordComponent implements OnInit {
         confirmPassword: string;
       };
 
-    this.authService
-      .changePassword({ currentPassword, newPassword, confirmPassword })
+    const password = this.passwordStage()
+      ? this.authService.changePassword({ currentPassword, newPassword, confirmPassword }).pipe(
+        switchMap(response => {
+          if (this.authService.getToken() !== response.token) return throwError(() => new Error('La sesión cambió. Inicia sesión de nuevo.'));
+          this.passwordStage.set(false);
+          this.passwordSaved.set(true);
+          this.form.reset();
+          return of(null);
+        }),
+      ) : of(null);
+    password
       .pipe(
+        switchMap(() => terms.complete()),
         catchError((error: unknown) => {
           this.handleError(error);
           return EMPTY;
         }),
         takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.isLoading.set(false)),
       )
       .subscribe(() => {
         this.isLoading.set(false);
         void this.router.navigate(['/dashboard']);
       });
+  }
+
+  onTermsLoaded(state: AgreementOverview): void {
+    if (this.route.snapshot.data['onboarding'] === true && !this.passwordStage() && !this.isLoading() && !state.globalBlocked && !state.institutionalPending) {
+      void this.router.navigate(['/dashboard']);
+    }
   }
 
   private computeStrength(value: string): PasswordStrength {
@@ -416,7 +454,8 @@ export class ChangePasswordComponent implements OnInit {
         return;
       }
     }
-    this.errorMessage.set('Error del servidor, intenta nuevamente');
+    this.errorMessage.set(error instanceof Error && !(error instanceof HttpErrorResponse)
+      ? error.message : 'No se pudo confirmar el registro. Puedes volver a intentarlo.');
   }
 }
 
