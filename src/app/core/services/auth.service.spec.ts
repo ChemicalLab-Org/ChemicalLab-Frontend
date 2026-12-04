@@ -270,6 +270,13 @@ describe('T02 persisted authentication client', () => {
   it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('offers global logout to temporary %s', async (role) => {
     login(role, true);
     const fixture = TestBed.createComponent(SessionControlsComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('nav')).toBeNull();
+    navigate.mockRestore();
+    router.resetConfig([{ path: 'auth/completar-acceso', component: ChangePasswordComponent }]);
+    await router.navigateByUrl('/auth/completar-acceso');
+    navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    fixture.detectChanges();
     await fixture.whenStable();
     const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
     const global = buttons.find(button => button.textContent?.includes('todas'))!;

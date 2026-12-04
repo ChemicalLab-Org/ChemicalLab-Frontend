@@ -6,7 +6,7 @@ import { AuthService } from '../core/services/auth.service';
   selector: 'app-session-controls',
   imports: [RouterLink],
   template: `
-    @if (auth.isAuthenticated() && !hasAccountSidebar()) {
+    @if (auth.isAuthenticated() && needsControls()) {
       <nav aria-label="Seguridad de la cuenta">
         @if (!isSetup()) {
           <a routerLink="/privacidad">Privacidad</a>
@@ -36,11 +36,13 @@ import { AuthService } from '../core/services/auth.service';
 export class SessionControlsComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
-  hasAccountSidebar(): boolean {
-    const url = this.router.url.split(/[?#]/, 1)[0];
-    if (['/plataforma/usuarios', '/plataforma/cortesias', '/admin/system-status', '/admin/logs'].includes(url)) return true;
-    if (!this.auth.currentUser()?.institutionalInstallation) return false;
-    return url === '/administracion-institucional' || url === '/teacher-dashboard' || url.startsWith('/docencia/');
+  needsControls(): boolean {
+    if (!this.router.lastSuccessfulNavigation()) return false;
+    const route = this.router.routerState.snapshot.root.firstChild;
+    if (!route) return false;
+    const placement = route.data['accountControls'];
+    if (placement === 'teacher') return !this.auth.currentUser()?.institutionalInstallation;
+    return placement !== 'sidebar' && placement !== 'hidden';
   }
 
   isSetup(): boolean {

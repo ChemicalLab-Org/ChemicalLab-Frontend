@@ -2,7 +2,8 @@ import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http'
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { PlatformDialogComponent } from './platform-dialog.component';
+import { Router, RouterLink } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { InstitutionalAgreementsComponent } from '../agreements/institutional-agreements.component';
@@ -21,11 +22,18 @@ type Row = { id: number; name?: string } & Record<string, Value | undefined>;
 interface Page { items: Row[]; nextAfter: number | null }
 interface Access { adopted: boolean; enabled: boolean; platform: boolean }
 interface Permissions { users: boolean; academic: boolean; roles: boolean; library: boolean }
+interface SchoolStatus {
+  administrative: 'ENABLED' | 'PENDING' | 'SUSPENDED';
+  term: 'TRIAL' | 'PAID' | 'COURTESY' | 'NONE';
+  verified: boolean;
+  accepted: boolean;
+  paymentsEnabled: boolean;
+}
 interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
+  imports: [RouterLink, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
   host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
@@ -35,29 +43,54 @@ export class InstitutionalAdministrationComponent implements OnInit {
   private readonly router = inject(Router);
   readonly userName = computed(() => this.auth.currentUser()?.username ?? '');
   readonly initials = computed(() => buildInitials(this.userName()));
-  readonly nav = computed<readonly SidebarNavItem[]>(() => this.access()?.platform ? PLATFORM_NAV_ITEMS : [
-    { label: 'Mi colegio', icon: 'domain', route: '/administracion-institucional' },
-    ...(this.permissions()?.roles ? [
-      { label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' },
-      { label: 'Suscripción', icon: 'calendar_month', route: '/suscripcion-institucional' },
-    ] : []),
-  ]);
+  readonly status = signal<SchoolStatus | null>(null);
+  readonly selected = signal('summary');
+  readonly principal = computed(() => this.scopes().items.find(s => s.id === this.schoolId())?.['principal'] === true);
+  readonly schoolId = signal<number | null>(null);
+  get institution(): number | null { return this.schoolId(); }
+  readonly nav = computed<readonly SidebarNavItem[]>(() => {
+    if (this.access()?.platform) return PLATFORM_NAV_ITEMS;
+    const entries: SidebarNavItem[] = this.sections.filter(item => this.showSection(item.key)).map(item => ({
+      label: item.label, icon: item.icon, route: item.action, action: item.action,
+      selected: this.selected() === item.action, disabled: this.writing(),
+    }));
+    if (this.principal() || this.permissions()?.roles) {
+      entries.push({ label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' });
+    }
+    if (this.principal()) {
+      const subscription = { label: 'Suscripción', icon: 'calendar_month' };
+      entries.push(this.status()?.verified
+        ? { ...subscription, route: '/suscripcion-institucional?institucion=' + this.institution }
+        : { ...subscription, route: 'subscription', action: 'subscription', selected: this.selected() === 'subscription' });
+    }
+    return entries;
+  });
+  readonly heading = computed(() => this.selected() === 'subscription' ? 'Suscripción' : this.sections.find(item => item.action === this.selected())?.label);
+  readonly buildInitials = buildInitials;
+  readonly metricIcons = ['groups', 'school', 'assignment', 'menu_book', 'dashboard'];
+  readonly terms = { TRIAL: 'Prueba vigente', PAID: 'Período pagado vigente', COURTESY: 'Cortesía vigente', NONE: 'Sin vigencia comercial' };
+  mine = false;
+  editedMember: Row | null = null;
+
   private pendingAccount: { fingerprint: string; operationId: string; temporaryPassword: string } | null = null;
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly reload = new Subject<void>();
+  private readonly scopeChange = new Subject<void>();
   private readonly root = environment.apiUrl;
 
-  readonly sections: ReadonlyArray<{ key: View; label: string }> = [
-    { key: 'summary', label: 'Resumen' },
-    { key: 'PERIODS', label: 'Períodos' },
-    { key: 'CLASSES', label: 'Clases' },
-    { key: 'MEMBERS', label: 'Miembros' },
-    { key: 'ENROLLMENTS', label: 'Matrículas' },
-    { key: 'TEACHING', label: 'Docencia' },
-    { key: 'FACULTIES', label: 'Biblioteca' },
-    { key: 'activity', label: 'Actividad' },
-    { key: 'audit', label: 'Auditoría' },
+  readonly sections: ReadonlyArray<{ key: View; action: string; label: string; icon: string }> = [
+    { key: 'summary', action: 'summary', label: 'Inicio', icon: 'dashboard' },
+    { key: 'MEMBERS', action: 'MEMBERS', label: 'Usuarios', icon: 'manage_accounts' },
+    { key: 'MEMBERS', action: 'DOCENTE', label: 'Docentes', icon: 'co_present' },
+    { key: 'MEMBERS', action: 'ESTUDIANTE', label: 'Alumnos', icon: 'school' },
+    { key: 'PERIODS', action: 'PERIODS', label: 'Períodos', icon: 'calendar_month' },
+    { key: 'CLASSES', action: 'CLASSES', label: 'Secciones', icon: 'class' },
+    { key: 'ENROLLMENTS', action: 'ENROLLMENTS', label: 'Matrículas', icon: 'group_add' },
+    { key: 'TEACHING', action: 'TEACHING', label: 'Asignaciones docentes', icon: 'assignment_ind' },
+    { key: 'FACULTIES', action: 'FACULTIES', label: 'Biblioteca', icon: 'menu_book' },
+    { key: 'activity', action: 'activity', label: 'Actividad académica', icon: 'insights' },
+    { key: 'audit', action: 'audit', label: 'Auditoría del colegio', icon: 'history' },
   ];
   readonly roles = ['ESTUDIANTE', 'DOCENTE', 'GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO'];
   readonly roleNames: Record<string, string> = {
@@ -70,7 +103,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
       ['contents', 'Contenidos'], ['boards', 'Pizarras']],
     PERIODS: [['name', 'Período'], ['valid_from', 'Inicio'], ['valid_until', 'Fin'], ['open', 'Abierto']],
     CLASSES: [['name', 'Clase'], ['code', 'Código'], ['period', 'Período'], ['active', 'Abierta']],
-    MEMBERS: [['name', 'Miembro'], ['state', 'Estado'], ['roles', 'Roles vigentes']],
+    MEMBERS: [['name', 'Nombre'], ['username', 'Usuario'], ['state', 'Estado'], ['roles', 'Roles vigentes']],
     ENROLLMENTS: [['class_name', 'Clase'], ['membership_id', 'Miembro #'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
     TEACHING: [['class_name', 'Clase'], ['membership_id', 'Miembro #'], ['faculty', 'Función'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
     FACULTIES: [['resource_id', 'Recurso #'], ['membership_id', 'Miembro #'], ['faculty', 'Facultad'],
@@ -91,7 +124,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
   readonly busy = signal(false);
   readonly showingAgreements = signal(false);
   platform = false;
-  institution: number | null = null;
   view: View = 'summary';
   library = 'EVALUATIONS';
   filterMember: number | null = null;
@@ -100,7 +132,15 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   private get scopeUrl(): string { return `${this.root}/institutions/${this.institution}/administration/v1`; }
 
+  loadStatus(): void {
+    if (!this.principal()) return;
+    this.http.get<SchoolStatus>(this.scopeUrl + '/school-status')
+      .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: result => this.status.set(result), error: failure => this.report(failure) });
+  }
+
   refreshAfterAgreement(): void {
+    this.loadStatus();
     this.error.set('');
     if (this.institution !== null) this.resetRecords();
   }
@@ -135,13 +175,16 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   changeScope(id: number | null): void {
-    this.institution = id;
+    this.scopeChange.next();
+    this.schoolId.set(id);
+    this.status.set(null);
     this.permissions.set(null);
     this.changeView('summary');
+    this.loadStatus();
     if (id !== null && this.schoolActive()) {
-      this.read(this.http.get<Permissions>(this.scopeUrl + '/permissions'), permissions => {
-        if (this.institution === id) this.permissions.set(permissions);
-      });
+      this.http.get<Permissions>(this.scopeUrl + '/permissions')
+        .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef))
+        .subscribe({ next: permissions => this.permissions.set(permissions), error: failure => this.report(failure) });
     }
   }
 
@@ -167,9 +210,15 @@ export class InstitutionalAdministrationComponent implements OnInit {
     }
   }
 
-  changeView(view: View): void {
+  changeView(action: string): void {
+    const subscription = action === 'subscription' && this.principal();
+    const section = this.sections.find(item => item.action === (subscription ? 'summary' : action));
+    if (!section || !this.showSection(section.key) || this.writing()) return;
     this.reload.next();
-    this.view = view;
+    this.selected.set(action);
+    this.view = section.key;
+    this.mine = false;
+    this.editedMember = null;
     this.editing = false;
     this.filterMember = null;
     this.error.set('');
@@ -186,7 +235,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.page.set({ items: [], nextAfter: null });
     this.totals.set({});
     this.choices.set({});
-    if (this.institution !== null && !this.platform && this.schoolActive()) this.loadRecords();
+    if (this.institution !== null && !this.platform && this.schoolActive() && this.selected() !== 'subscription') this.loadRecords();
   }
 
   loadRecords(after = 0): void {
@@ -203,12 +252,25 @@ export class InstitutionalAdministrationComponent implements OnInit {
       if (this.filterMember !== null) params = params.set('member', this.filterMember);
     } else {
       params = params.set('after', after);
+      if (view === 'MEMBERS') {
+        url = this.scopeUrl + '/users';
+        if (this.selected() !== 'MEMBERS') params = params.set('role', this.selected());
+        if (this.mine) params = params.set('mine', true);
+      }
       if (view === 'FACULTIES') params = params.set('library', this.library);
     }
     this.read(this.http.get<Page>(url, { params }), result => this.append(this.page, result, after), true);
   }
 
-  showForm(): void {
+  filterCreated(mine: boolean): void {
+    this.mine = mine;
+    this.reload.next();
+    this.resetRecords();
+  }
+
+  showForm(member: Row | null = null): void {
+    this.editedMember = member;
+    this.error.set('');
     this.editing = !this.editing;
     if (!this.editing || this.platform) return;
     if (this.view === 'CLASSES') this.lookup('PERIODS');
@@ -250,6 +312,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
         body = { name: value('name'), code: value('code'), periodId: Number(value('PERIODS')) };
         break;
       case 'MEMBERS':
+        if (this.editedMember) {
+          this.write(this.http.patch(this.scopeUrl + '/members/' + this.editedMember.id,
+            { displayName: member.displayName }), () => this.editing = false);
+          return;
+        }
         const accountRole = value('accountRole');
         const route = accountRole === 'ESTUDIANTE' ? '/students' : accountRole === 'DOCENTE' ? '/teachers' : '/delegates/' + accountRole;
         this.issueAccount(this.scopeUrl + route, member);
@@ -305,12 +372,16 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   memberState(id: number, state: string): void {
+    if (state === 'END' && !window.confirm('¿Dar de baja esta pertenencia y finalizar sus asignaciones?')) return;
     this.write(this.http.patch(`${this.scopeUrl}/members/${id}/state/${state}`, {}));
   }
 
   changeRole(row: Row): void {
     const url = `${this.scopeUrl}/members/${row.id}/roles/${this.role}`;
-    this.write(this.hasRole(row) ? this.http.delete(url) : this.http.put(url, {}));
+    const action = this.hasRole(row) ? 'Revocar' : 'Conceder';
+    if (window.confirm(action + ' la función «' + this.roleNames[this.role] + '» a ' + row.name + '?')) {
+      this.write(this.hasRole(row) ? this.http.delete(url) : this.http.put(url, {}));
+    }
   }
 
   hasRole(row: Row): boolean {
@@ -326,6 +397,12 @@ export class InstitutionalAdministrationComponent implements OnInit {
       const action = this.view === 'PERIODS' || this.view === 'CLASSES' ? 'close' : 'end';
       this.write(this.http.patch(`${this.scopeUrl}/${name}/${id}/${action}`, {}));
     }
+  }
+
+  cell(row: Row, key: string): Value {
+    if (key === 'roles') return String(row[key] ?? '').split(',').map(role => this.roleNames[role] ?? role).join(', ') || '—';
+    if (key === 'state') return row[key] === 'ACTIVE' ? 'Activo' : 'Suspendido';
+    return this.display(row[key]);
   }
 
   display(value: Value | undefined): Value {

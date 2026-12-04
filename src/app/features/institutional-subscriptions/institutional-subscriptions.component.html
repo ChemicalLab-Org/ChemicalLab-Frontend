@@ -13,7 +13,7 @@
       <p>La gestión de suscripciones está deshabilitada en esta instalación.</p>
     } @else {
 
-      @if (data.schools.length) {
+      @if (data.schools.length > 1 || data.nextAfter) {
         <label>Institución
           <select [ngModel]="school" [disabled]="writing()" (ngModelChange)="select($event)">
             <option [ngValue]="null">Selecciona una institución</option>
@@ -23,7 +23,7 @@
         @if (data.nextAfter; as cursor) {
           <button type="button" (click)="loadSchools(cursor)">Más instituciones</button>
         }
-      } @else {
+      } @else if (!data.schools.length) {
         <p>Tu cuenta no tiene suscripciones institucionales disponibles.</p>
       }
     }
@@ -32,7 +32,7 @@
   @if (overview(); as data) {
     <section>
       <h2>{{ data.name }}</h2>
-      @if (data.mode === 'DISABLED') { <p>Los cobros están deshabilitados en este entorno.</p> }
+      @if (data.mode === 'DISABLED' || data.paymentsEnabled === false) { <p>Los cobros están deshabilitados en este entorno.</p> }
       @else { <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente cuentas y medios de pago de prueba.</p> }
       @if (data.courtesyUntil) {
         <p><strong>Acceso de cortesía hasta {{ data.courtesyUntil | date:'dd/MM/yyyy HH:mm':'-0500' }}</strong></p>
@@ -40,7 +40,7 @@
       <p>{{ data.plan.name }} · {{ data.plan.monthlyAmount | currency:data.plan.currency:'symbol':'1.2-2' }} al mes</p>
       <dl>
         <dt>Estado comercial</dt><dd>{{ data.courtesyUntil && data.status === 'EXPIRED' ? 'Cortesía vigente' : (labels[data.status] || data.status) }}</dd>
-        <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitada' : 'Suspendida' }}</dd>
+        <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitada' : (data.administrativeStatus === 'SUSPENDED' || (!data.administrativeStatus && data.trialStart)) ? 'Suspendida administrativamente' : 'Pendiente de habilitación' }}</dd>
         <dt>Usuarios activos</dt><dd>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</dd>
         <dt>Almacenamiento lógico</dt>
         <dd>{{ data.usedBytes / 1000000 | number:'1.0-2' }} de {{ data.plan.storageBytes / 1000000 | number:'1.0-2' }} MB</dd>
@@ -50,6 +50,11 @@
         <dt>Fin de vigencia pagada</dt><dd>{{ (data.paidUntil | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
         <dt>Próximo cobro conocido</dt><dd>{{ (data.nextCharge | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
       </dl>
+      @if (!data.administrativeActive) {
+        <p>Consulta en Administración institucional los pasos para habilitar el colegio.</p>
+      } @else if (data.status === 'EXPIRED' && !data.courtesyUntil && !data.canContract) {
+        <p>Contacta con soporte para revisar la renovación.</p>
+      }
       <div class="actions">
         <button type="button" [disabled]="loading() || writing()" (click)="reload()">Actualizar estado</button>
         @if (checkoutAddress(data); as checkout) {

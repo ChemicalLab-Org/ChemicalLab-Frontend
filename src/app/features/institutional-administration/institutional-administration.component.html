@@ -1,31 +1,34 @@
 <div class="layout" [class.platform-shell]="access()?.platform">
   <app-sidebar [navItems]="nav()" [userName]="userName()" [userInitials]="initials()"
-    [userRole]="access()?.platform ? 'Administrador general' : 'Administrador del colegio'" [accountActions]="true" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
+    [userRole]="access()?.platform ? 'Administrador general' : 'Administrador del colegio'" [accountActions]="true" (onAction)="changeView($event)" (onLogout)="logout()" (onLogoutAll)="logout(true)" />
   <main class="main" [class.platform-main]="access()?.platform">
-    @if (!access()?.platform) {
-    <header>
-      <h1>{{ access()?.platform ? 'Administración de ChemicalLab' : 'Administración del colegio' }}</h1>
-    </header>
+    @if (access() && !platform) {
+      <header class="main__header">
+        <div>
+          <h1 class="main__title">{{ heading() }}</h1>
+          <p class="main__subtitle">{{ institutionName() || 'Administración del colegio' }}</p>
+        </div>
+      </header>
     }
 
-  @if (error()) { <p class="notice error" role="alert">{{ error() }}</p> }
+  @if (error() && !editing) { <p class="notice error" role="alert">{{ error() }}</p> }
   @if (credentials(); as issued) {
     <aside class="notice" aria-label="Credenciales de alta">
       <p>Entrega estas credenciales a la persona. Deberá cambiar la contraseña al iniciar sesión.</p>
       <dl><dt>Usuario</dt><dd>{{ issued.username }}</dd>
         <dt>Contraseña temporal</dt><dd><code>{{ issued.temporaryPassword }}</code></dd></dl>
-      <button type="button" (click)="credentials.set(null)">Ocultar</button>
+      <button type="button" class="btn btn-secondary" (click)="credentials.set(null)">Ocultar</button>
     </aside>
   }
 
-  @if (access(); as status) {
-    @if (!status.enabled) {
+  @if (access(); as installation) {
+    @if (!installation.enabled) {
       <p>La administración institucional está deshabilitada en esta instalación.</p>
     } @else if (platform) {
       <app-platform-school />
     } @else {
-      <section>
-        @if (scopes().items.length) {
+      <div class="school">
+        @if (scopes().items.length > 1 || scopes().nextAfter) {
           <div class="toolbar">
             <label>Institución
               <select [ngModel]="institution" (ngModelChange)="changeScope($event)" [disabled]="writing()">
@@ -36,12 +39,38 @@
               </select>
             </label>
             @if (scopes().nextAfter; as cursor) {
-              <button type="button" [disabled]="writing()" (click)="loadScopes(cursor)">Más instituciones</button>
+              <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="loadScopes(cursor)">Más instituciones</button>
             }
           </div>
-        } @else if (!error()) { <p>No hay instituciones asignadas para administrar.</p> }
+        } @else if (!scopes().items.length && !error()) { <p>No hay instituciones asignadas para administrar.</p> }
         @if (institution !== null) {
-          @if (permissions()?.roles) {
+          @if (status(); as school) {
+            @if (view === 'summary') {
+              <section class="notice">
+                <h2>Acceso del colegio</h2>
+                @if (school.administrative === 'SUSPENDED') {
+                  <p>Suspensión administrativa. Solicita la reactivación a soporte.</p>
+                }
+                @if (!school.verified) {
+                  <p>Verificación pendiente. Contacta con soporte para acreditar la representación del colegio.</p>
+                } @else if (!school.accepted) {
+                  <p>Falta aceptar las condiciones institucionales. Revisa el contrato a continuación.</p>
+                } @else if (school.administrative === 'PENDING') {
+                  <p>Colegio pendiente de habilitación por el administrador general.</p>
+                }
+                @if (school.administrative === 'ENABLED') { <p>Colegio habilitado.</p> }
+                <p>{{ school.term === 'NONE' && school.administrative === 'ENABLED' ? 'Vigencia comercial vencida' : terms[school.term] }}.</p>
+                @if (!school.paymentsEnabled) { <p>Los cobros están deshabilitados en este entorno.</p> }
+                @if (school.verified) {
+                  @if (school.term === 'NONE' && school.administrative === 'ENABLED' && !school.paymentsEnabled) {
+                    <p>Contacta con soporte para revisar la vigencia del colegio.</p>
+                  }
+                  <a [routerLink]="['/suscripcion-institucional']" [queryParams]="{institucion: institution}">Consultar suscripción</a>
+                }
+              </section>
+            }
+          }
+          @if (view === 'summary' && (principal() || permissions()?.roles)) {
           <details class="school-documents" (toggle)="showingAgreements.set($any($event.target).open)">
             <summary>Contrato y autorizaciones del colegio</summary>
             @if (showingAgreements()) {
@@ -52,28 +81,47 @@
           </details>
           }
           @if (!schoolActive()) {
-            <p>Este colegio está pendiente de habilitación o suspendido.</p>
-          } @else {
-          <nav aria-label="Secciones administrativas" class="sections">
-            @for (section of sections; track section.key) {
-              @if (showSection(section.key)) {
-              <button type="button" [class.selected]="view === section.key" [attr.aria-pressed]="view === section.key"
-                [disabled]="writing()" (click)="changeView(section.key)">{{ section.label }}</button>
-              }
-            }
-          </nav>
+            @if (!principal()) { <p>El colegio aún no tiene acceso administrativo. Consulta al responsable del colegio.</p> }
+          } @else if (selected() !== 'subscription') {
           @if (view === 'summary') {
-            <dl class="totals">
-              @for (column of columns.summary; track column[0]) {
-                <div><dt>{{ column[1] }}</dt><dd>{{ display(totals()[column[0]]) }}</dd></div>
+            <div class="metrics-grid">
+              @for (column of columns.summary; track column[0]; let i = $index) {
+                <div class="metric">
+                  <span class="metric__icon material-icons" aria-hidden="true">{{ metricIcons[i] }}</span>
+                  <div class="metric__body">
+                    <div class="metric__label">{{ column[1] }}</div>
+                    <div class="metric__value">{{ display(totals()[column[0]]) }}</div>
+                  </div>
+                </div>
               }
-            </dl>
+            </div>
+            <h2 class="shortcuts__header">Accesos rápidos</h2>
+            <div class="shortcuts-grid">
+              @for (item of sections; track item.action; let i = $index) {
+                @if (item.key !== 'summary' && showSection(item.key)) {
+                  @let tone = ['green','mint','violet','amber'][i % 4];
+                  <button type="button" class="card card--clickable" [attr.data-tone]="tone" (click)="changeView(item.action)">
+                    <span class="card__icon material-icons" [attr.data-tone]="tone" aria-hidden="true">{{ item.icon }}</span>
+                    <span class="card__title">{{ item.label }}</span>
+                    <span class="card__cta">Abrir <span class="material-icons card__cta-arrow">arrow_forward</span></span>
+                  </button>
+                }
+              }
+            </div>
           } @else {
             <div class="toolbar">
               @if (view === 'FACULTIES') {
                 <label>Biblioteca
                   <select [ngModel]="library" (ngModelChange)="changeLibrary($event)" [disabled]="writing()">
                     <option value="EVALUATIONS">Evaluaciones</option><option value="CONTENT">Contenidos</option>
+                  </select>
+                </label>
+              }
+              @if (view === 'MEMBERS') {
+                <label>Mostrar
+                  <select [ngModel]="mine" (ngModelChange)="filterCreated($event)" [disabled]="writing()">
+                    <option [ngValue]="false">Todos</option>
+                    <option [ngValue]="true">Creados por mí</option>
                   </select>
                 </label>
               }
@@ -100,12 +148,12 @@
                   <button type="submit" [disabled]="busy()">Aplicar filtro</button>
                 </form>
               } @else {
-                <button type="button" [disabled]="writing()" (click)="showForm()">
+                <button type="button" class="btn btn-primary" [disabled]="writing()" (click)="showForm()">
                   {{ view === 'FACULTIES' ? 'Conceder facultad' : view === 'TEACHING' ? 'Asignar docente' : view === 'MEMBERS' ? 'Crear cuenta' : 'Añadir' }}
                 </button>
               }
             </div>
-            <div class="table"><table>
+            <div class="table-container"><table class="table">
               <thead><tr>
                 @for (column of columns[view]; track column[0]) { <th scope="col">{{ column[1] }}</th> }
                 @if (view !== 'activity' && view !== 'audit') { <th scope="col">Acciones</th> }
@@ -113,35 +161,42 @@
               <tbody>
                 @for (row of page().items; track row.id) {
                   <tr>
-                    @for (column of columns[view]; track column[0]) { <td>{{ display(row[column[0]]) }}</td> }
+                    @for (column of columns[view]; track column[0]) {
+                      <td>
+                        @if (view === 'MEMBERS' && column[0] === 'name') {
+                          <div class="person"><span aria-hidden="true">{{ buildInitials(row.name || '') }}</span>{{ row.name }}</div>
+                        } @else { {{ cell(row, column[0]) }} }
+                      </td>
+                    }
                     @if (view !== 'activity' && view !== 'audit') {
-                      <td class="actions">
+                      <td><div class="actions row-actions">
                         @if (view === 'MEMBERS' && row['state'] !== 'ENDED' && canManageMember(row)) {
+                          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="showForm(row)">Editar</button>
                           @if (row['state'] === 'ACTIVE') {
                             @if (permissions()?.roles) {
-                              <button type="button" [disabled]="writing()" (click)="changeRole(row)">
-                                {{ hasRole(row) ? 'Revocar rol' : 'Conceder rol' }}
+                              <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="changeRole(row)">
+                                {{ hasRole(row) ? 'Revocar' : 'Conceder' }} · {{ roleNames[role] }}
                               </button>
                             }
                             @if ((row['roles'] ?? '').toString().includes('DOCENTE') || (row['roles'] ?? '').toString().includes('ESTUDIANTE')) {
-                              <button type="button" [disabled]="writing()" (click)="recoverMember(row)">Restablecer contraseña</button>
+                              <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="recoverMember(row)">Restablecer contraseña</button>
                             }
-                            <button type="button" [disabled]="writing()" (click)="memberState(row.id, 'SUSPEND')">Suspender</button>
+                            <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="memberState(row.id, 'SUSPEND')">Suspender</button>
                           } @else {
-                            <button type="button" [disabled]="writing()" (click)="memberState(row.id, 'RESUME')">Reanudar</button>
+                            <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="memberState(row.id, 'RESUME')">Reanudar</button>
                           }
-                          <button type="button" [disabled]="writing()" (click)="memberState(row.id, 'END')">Dar de baja</button>
+                          <button type="button" class="btn btn-danger" [disabled]="writing()" (click)="memberState(row.id, 'END')">Dar de baja</button>
                         }
                         @if ((view === 'PERIODS' && row['open']) || (view === 'CLASSES' && row['active'])) {
-                          <button type="button" [disabled]="writing()" (click)="close(row.id)">Cerrar</button>
+                          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="close(row.id)">Cerrar</button>
                         }
                         @if ((view === 'TEACHING' || view === 'ENROLLMENTS') && !row['ended_at']) {
-                          <button type="button" [disabled]="writing()" (click)="close(row.id)">Finalizar</button>
+                          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="close(row.id)">Finalizar</button>
                         }
                         @if (view === 'FACULTIES' && !row['revoked_at']) {
-                          <button type="button" [disabled]="writing()" (click)="close(row.id)">Revocar</button>
+                          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="close(row.id)">Revocar</button>
                         }
-                      </td>
+                      </div></td>
                     }
                   </tr>
                 } @empty {
@@ -156,17 +211,22 @@
           @if (busy()) { <p role="status">Consultando registros…</p> }
           }
         }
-      </section>
+      </div>
     }
   }
 
   @if (editing && !platform) {
-    <form class="entry" aria-label="Formulario de alta" (submit)="submit($event)">
+    <app-platform-dialog [title]="editedMember ? 'Editar usuario' : view === 'MEMBERS' ? 'Crear cuenta' : heading() || 'Añadir'"
+      [saving]="writing()" (closed)="editing = false">
+    <form class="entry" ngNativeValidate (submit)="submit($event)">
+      <strong>{{ institutionName() }}</strong>
+      @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
       @if (view === 'PERIODS' || view === 'CLASSES') {
         <label>{{ view === 'CLASSES' ? 'Grado, sección y asignatura' : 'Nombre' }} <input name="name" maxlength="200" required></label>
       }
       @if (view === 'MEMBERS') {
-        <label>Tipo de cuenta <select name="accountRole" required>
+        @if (!editedMember) {
+        <label>Tipo de cuenta <select name="accountRole" [value]="selected() === 'ESTUDIANTE' ? 'ESTUDIANTE' : 'DOCENTE'" required>
           <option value="DOCENTE">Docente</option><option value="ESTUDIANTE">Alumno</option>
           @if (permissions()?.roles) {
             <option value="GESTOR_USUARIOS">Gestor de usuarios</option>
@@ -174,8 +234,9 @@
           }
         </select></label>
         <label>Usuario nuevo <input name="username" autocomplete="off" minlength="3" maxlength="64"
-          pattern="[A-Za-z0-9][A-Za-z0-9._\-]*" required></label>
-        <label>Nombre para mostrar <input name="displayName" maxlength="200" required></label>
+          pattern="[\p{L}0-9][\p{L}\p{M}0-9._\-]*" required></label>
+        } @else { <p>Usuario · {{ editedMember['username'] }}</p> }
+        <label>Nombre para mostrar <input name="displayName" [value]="editedMember?.name || ''" maxlength="200" required></label>
       }
       @if (view === 'CLASSES') { <label>Código <input name="code" maxlength="64" required></label> }
       @for (lookupName of lookups(); track lookupName) {
@@ -209,10 +270,11 @@
         </label>
       }
       <div class="actions">
-        <button type="submit" [disabled]="writing()">Guardar</button>
-        <button type="button" [disabled]="writing()" (click)="editing = false">Cancelar</button>
+        <button type="submit" class="btn btn-primary" [disabled]="writing()">Guardar</button>
+        <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="editing = false">Cancelar</button>
       </div>
     </form>
+    </app-platform-dialog>
   }
 </main>
 </div>

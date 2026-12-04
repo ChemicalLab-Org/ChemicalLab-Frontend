@@ -42,7 +42,7 @@ const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
   ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
 ].map(([path, teacherSection]) => ({
-  path, loadComponent: teacherDashboard, data: { teacherSection },
+  path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
   canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherAccessGuard],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
@@ -50,7 +50,7 @@ const teacherRoutes: Routes = [
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
 
-  { path: 'auth/login', component: LoginComponent },
+  { path: 'auth/login', component: LoginComponent, data: { accountControls: 'hidden' } },
   {
     path: 'soporte',
     title: 'Ayuda y soporte | ChemicalLab',
@@ -208,11 +208,13 @@ export const routes: Routes = [
   },
   {
     path: 'admin/system-status',
+    data: { accountControls: 'sidebar' },
     component: SystemStatusComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/logs',
+    data: { accountControls: 'sidebar' },
     component: AdminLogsComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
@@ -309,16 +311,17 @@ export const routes: Routes = [
     path: 'plataforma/cortesias',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'courtesies' },
+    data: { module: 'courtesies', accountControls: 'sidebar' },
   },
   {
     path: 'plataforma/usuarios',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'users' },
+    data: { module: 'users', accountControls: 'sidebar' },
   },
   {
     path: 'administracion-institucional',
+    data: { accountControls: 'sidebar' },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
