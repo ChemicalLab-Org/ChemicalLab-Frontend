@@ -1,9 +1,12 @@
+import { AgreementReviewsComponent } from '../agreements/agreement-reviews.component';
+import { InstitutionalSubscriptionsComponent } from '../institutional-subscriptions/institutional-subscriptions.component';
+import { auditAction } from './school-history';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { PlatformDialogComponent } from './platform-dialog.component';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { InstitutionalAgreementsComponent } from '../agreements/institutional-agreements.component';
@@ -33,7 +36,7 @@ interface Credentials { username: string; temporaryPassword: string }
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [RouterLink, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
+  imports: [AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
   host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
@@ -54,18 +57,12 @@ export class InstitutionalAdministrationComponent implements OnInit {
       label: item.label, icon: item.icon, route: item.action, action: item.action,
       selected: this.selected() === item.action, disabled: this.writing(),
     }));
-    if (this.principal() || this.permissions()?.roles) {
-      entries.push({ label: 'Autorizaciones', icon: 'verified_user', route: '/administracion-institucional/autorizaciones' });
-    }
-    if (this.principal()) {
-      const subscription = { label: 'Suscripción', icon: 'calendar_month' };
-      entries.push(this.status()?.verified
-        ? { ...subscription, route: '/suscripcion-institucional?institucion=' + this.institution }
-        : { ...subscription, route: 'subscription', action: 'subscription', selected: this.selected() === 'subscription' });
+    for (const [action, label, icon] of [['reviews', 'Autorizaciones', 'verified_user'], ['subscription', 'Suscripción', 'calendar_month']]) {
+      if (this.canOpenModule(action)) entries.push({ label, icon, route: action, action, selected: this.selected() === action });
     }
     return entries;
   });
-  readonly heading = computed(() => this.selected() === 'subscription' ? 'Suscripción' : this.sections.find(item => item.action === this.selected())?.label);
+  readonly heading = computed(() => this.selected() === 'reviews' ? 'Autorizaciones' : this.selected() === 'subscription' ? 'Suscripción' : this.sections.find(item => item.action === this.selected())?.label);
   readonly buildInitials = buildInitials;
   readonly metricIcons = ['groups', 'school', 'assignment', 'menu_book', 'dashboard'];
   readonly terms = { TRIAL: 'Prueba vigente', PAID: 'Período pagado vigente', COURTESY: 'Cortesía vigente', NONE: 'Sin vigencia comercial' };
@@ -82,19 +79,17 @@ export class InstitutionalAdministrationComponent implements OnInit {
   readonly sections: ReadonlyArray<{ key: View; action: string; label: string; icon: string }> = [
     { key: 'summary', action: 'summary', label: 'Inicio', icon: 'dashboard' },
     { key: 'MEMBERS', action: 'MEMBERS', label: 'Usuarios', icon: 'manage_accounts' },
-    { key: 'MEMBERS', action: 'DOCENTE', label: 'Docentes', icon: 'co_present' },
-    { key: 'MEMBERS', action: 'ESTUDIANTE', label: 'Alumnos', icon: 'school' },
     { key: 'PERIODS', action: 'PERIODS', label: 'Períodos', icon: 'calendar_month' },
     { key: 'CLASSES', action: 'CLASSES', label: 'Secciones', icon: 'class' },
     { key: 'ENROLLMENTS', action: 'ENROLLMENTS', label: 'Matrículas', icon: 'group_add' },
     { key: 'TEACHING', action: 'TEACHING', label: 'Asignaciones docentes', icon: 'assignment_ind' },
     { key: 'FACULTIES', action: 'FACULTIES', label: 'Biblioteca', icon: 'menu_book' },
     { key: 'activity', action: 'activity', label: 'Actividad académica', icon: 'insights' },
-    { key: 'audit', action: 'audit', label: 'Auditoría del colegio', icon: 'history' },
+    { key: 'audit', action: 'audit', label: 'Historial administrativo', icon: 'history' },
   ];
-  readonly roles = ['ESTUDIANTE', 'DOCENTE', 'GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO'];
+  readonly roles = ['ESTUDIANTE', 'DOCENTE'];
   readonly roleNames: Record<string, string> = {
-    ESTUDIANTE: 'Alumno', DOCENTE: 'Docente', GESTOR_USUARIOS: 'Gestor de usuarios', COORDINADOR_ACADEMICO: 'Coordinador académico',
+    ADMIN_INSTITUCION: 'Administrador institucional', ESTUDIANTE: 'Alumno', DOCENTE: 'Docente', GESTOR_USUARIOS: 'Gestor de usuarios', COORDINADOR_ACADEMICO: 'Coordinador académico',
   };
   readonly permissions = signal<Permissions | null>(null);
   readonly faculties = ['EDIT_DRAFT', 'PUBLISH', 'ASSIGN'];
@@ -110,8 +105,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
       ['valid_until', 'Fin previsto'], ['revoked_at', 'Revocación']],
     activity: [['source', 'Módulo'], ['action', 'Acción'], ['actor_membership_id', 'Actor #'],
       ['class_id', 'Clase #'], ['target_id', 'Recurso #'], ['created_at', 'Fecha']],
-    audit: [['source', 'Módulo'], ['action', 'Acción'], ['actor_membership_id', 'Actor #'],
-      ['subject_membership_id', 'Miembro #'], ['target_id', 'Registro #'], ['created_at', 'Fecha']],
+    audit: [['action', 'Acción'], ['actor_name', 'Realizado por'], ['created_at', 'Fecha'], ['detail', 'Detalle']],
   };
   readonly access = signal<Access | null>(null);
   readonly scopes = signal<Page>({ items: [], nextAfter: null });
@@ -122,7 +116,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
   readonly credentials = signal<Credentials | null>(null);
   readonly writing = signal(false);
   readonly busy = signal(false);
-  readonly showingAgreements = signal(false);
+  roleFilter = '';
+  readonly route = inject(ActivatedRoute);
+  private requestedModule: string | undefined = this.route.snapshot.data['schoolModule'];
+  private readonly requestedSchool = Number(this.route.snapshot.queryParamMap.get('institucion') || this.route.snapshot.queryParamMap.get('colegio'));
   platform = false;
   view: View = 'summary';
   library = 'EVALUATIONS';
@@ -168,7 +165,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
     const url = `${this.root}/institution-administration/v1/institutions`;
     this.read(this.http.get<Page>(url, { params: { after } }), result => {
       this.append(this.scopes, result, after);
-      if (!this.platform && !after && result.items.length === 1 && result.nextAfter === null) {
+      if (this.requestedModule && this.requestedSchool) {
+        if (result.items.some(school => school.id === this.requestedSchool)) this.changeScope(this.requestedSchool);
+        else if (result.nextAfter) this.loadScopes(result.nextAfter);
+      } else if (!this.platform && !after && result.items.length === 1 && result.nextAfter === null) {
         this.changeScope(result.items[0].id);
       }
     });
@@ -181,10 +181,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.permissions.set(null);
     this.changeView('summary');
     this.loadStatus();
+    if (id && this.principal()) this.openRequestedModule();
     if (id !== null && this.schoolActive()) {
       this.http.get<Permissions>(this.scopeUrl + '/permissions')
         .pipe(takeUntil(this.scopeChange), takeUntilDestroyed(this.destroyRef))
-        .subscribe({ next: permissions => this.permissions.set(permissions), error: failure => this.report(failure) });
+        .subscribe({ next: permissions => { this.permissions.set(permissions); this.openRequestedModule(); }, error: failure => this.report(failure) });
     }
   }
 
@@ -198,10 +199,18 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   canManageMember(row: Row): boolean {
-    const permissions = this.permissions();
-    const roles = String(row['roles'] ?? '');
-    if (!permissions?.users || row['principal'] === true) return false;
-    return permissions.roles || !['ADMIN_INSTITUCION', 'GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO'].some(role => roles.includes(role));
+    return row['can_manage'] === true;
+  }
+
+  canOpenModule(action: string): boolean {
+    return action === 'subscription' ? this.principal() : action === 'reviews' && (this.principal() || !!this.permissions()?.roles);
+  }
+
+  private openRequestedModule(): void {
+    if (this.requestedModule && this.canOpenModule(this.requestedModule)) {
+      this.changeView(this.requestedModule);
+      this.requestedModule = undefined;
+    }
   }
 
   recoverMember(row: Row): void {
@@ -211,12 +220,13 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   changeView(action: string): void {
-    const subscription = action === 'subscription' && this.principal();
-    const section = this.sections.find(item => item.action === (subscription ? 'summary' : action));
+    const module = this.canOpenModule(action);
+    const section = this.sections.find(item => item.action === (module ? 'summary' : action));
     if (!section || !this.showSection(section.key) || this.writing()) return;
     this.reload.next();
     this.selected.set(action);
     this.view = section.key;
+    this.roleFilter = '';
     this.mine = false;
     this.editedMember = null;
     this.editing = false;
@@ -235,7 +245,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.page.set({ items: [], nextAfter: null });
     this.totals.set({});
     this.choices.set({});
-    if (this.institution !== null && !this.platform && this.schoolActive() && this.selected() !== 'subscription') this.loadRecords();
+    if (this.institution !== null && !this.platform && this.schoolActive() && !this.canOpenModule(this.selected())) this.loadRecords();
   }
 
   loadRecords(after = 0): void {
@@ -254,7 +264,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
       params = params.set('after', after);
       if (view === 'MEMBERS') {
         url = this.scopeUrl + '/users';
-        if (this.selected() !== 'MEMBERS') params = params.set('role', this.selected());
+        if (this.roleFilter) params = params.set('role', this.roleFilter);
         if (this.mine) params = params.set('mine', true);
       }
       if (view === 'FACULTIES') params = params.set('library', this.library);
@@ -318,7 +328,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
           return;
         }
         const accountRole = value('accountRole');
-        const route = accountRole === 'ESTUDIANTE' ? '/students' : accountRole === 'DOCENTE' ? '/teachers' : '/delegates/' + accountRole;
+        if (accountRole !== 'ESTUDIANTE' && accountRole !== 'DOCENTE') return;
+        const route = accountRole === 'ESTUDIANTE' ? '/students' : '/teachers';
         this.issueAccount(this.scopeUrl + route, member);
         return;
       case 'ENROLLMENTS':
@@ -400,6 +411,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   cell(row: Row, key: string): Value {
+    if (this.view === 'audit' && key === 'action') return auditAction(String(row[key]), this.roleNames);
+    if (key === 'created_at' && row[key]) return new Intl.DateTimeFormat('es-PE', {
+      dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima',
+    }).format(new Date(String(row[key])));
     if (key === 'roles') return String(row[key] ?? '').split(',').map(role => this.roleNames[role] ?? role).join(', ') || '—';
     if (key === 'state') return row[key] === 'ACTIVE' ? 'Activo' : 'Suspendido';
     return this.display(row[key]);

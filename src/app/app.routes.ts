@@ -74,9 +74,10 @@ export const routes: Routes = [
   },
   {
     path: 'administracion-institucional/autorizaciones',
-    canActivate: [authGuard, agreementsGuard],
-    loadComponent: () => import('./features/agreements/agreement-reviews.component')
-      .then((module) => module.AgreementReviewsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
+    data: { schoolModule: 'reviews', accountControls: 'sidebar' },
+    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
+      .then(m => m.InstitutionalAdministrationComponent),
   },
   {
     path: 'mi-cuenta/acuerdos/:id',
@@ -303,8 +304,9 @@ export const routes: Routes = [
 
   {
     path: 'suscripcion-institucional',
-    loadComponent: () => import('./features/institutional-subscriptions/institutional-subscriptions.component')
-      .then(m => m.InstitutionalSubscriptionsComponent),
+    data: { schoolModule: 'subscription', accountControls: 'sidebar' },
+    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
+      .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard],
   },
   {

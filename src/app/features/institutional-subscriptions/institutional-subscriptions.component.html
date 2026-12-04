@@ -1,13 +1,6 @@
-<main>
-  <header>
-    <div>
-      <h1>Suscripción institucional</h1>
-      <a routerLink="/administracion-institucional">Administración institucional</a>
-    </div>
-  </header>
-
+<div class="subscription">
   @if (issue()) { <p role="alert" class="notice">{{ issue() }}</p> }
-  @if (!options() && !issue()) { <p role="status">Consultando instituciones…</p> }
+  @if (!institutionId() && !options() && !issue()) { <p role="status">Consultando instituciones…</p> }
   @if (options(); as data) {
     @if (!data.enabled) {
       <p>La gestión de suscripciones está deshabilitada en esta instalación.</p>
@@ -31,27 +24,23 @@
   @if (loading()) { <p role="status">Consultando suscripción…</p> }
   @if (overview(); as data) {
     <section>
-      <h2>{{ data.name }}</h2>
-      @if (data.mode === 'DISABLED' || data.paymentsEnabled === false) { <p>Los cobros están deshabilitados en este entorno.</p> }
-      @else { <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente cuentas y medios de pago de prueba.</p> }
-      @if (data.courtesyUntil) {
-        <p><strong>Acceso de cortesía hasta {{ data.courtesyUntil | date:'dd/MM/yyyy HH:mm':'-0500' }}</strong></p>
-      }
-      <p>{{ data.plan.name }} · {{ data.plan.monthlyAmount | currency:data.plan.currency:'symbol':'1.2-2' }} al mes</p>
+      <h2>{{ data.plan.name }}</h2>
+      <strong class="price">S/ {{ data.plan.monthlyAmount | number:'1.0-2' }} al mes</strong>
       <dl>
         <dt>Estado comercial</dt><dd>{{ data.courtesyUntil && data.status === 'EXPIRED' ? 'Cortesía vigente' : (labels[data.status] || data.status) }}</dd>
-        <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitada' : (data.administrativeStatus === 'SUSPENDED' || (!data.administrativeStatus && data.trialStart)) ? 'Suspendida administrativamente' : 'Pendiente de habilitación' }}</dd>
-        <dt>Usuarios activos</dt><dd>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</dd>
-        <dt>Almacenamiento lógico</dt>
-        <dd>{{ data.usedBytes / 1000000 | number:'1.0-2' }} de {{ data.plan.storageBytes / 1000000 | number:'1.0-2' }} MB</dd>
-        <dt>Inicio de prueba</dt><dd>{{ (data.trialStart | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
-        <dt>Vencimiento de prueba</dt><dd>{{ (data.trialEnd | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
-        <dt>Inicio de vigencia pagada</dt><dd>{{ (data.paidFrom | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
-        <dt>Fin de vigencia pagada</dt><dd>{{ (data.paidUntil | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
-        <dt>Próximo cobro conocido</dt><dd>{{ (data.nextCharge | date:'dd/MM/yyyy HH:mm':'-0500') || '—' }}</dd>
+        @if (data.status === 'TRIAL') { <dt>Fin de la prueba</dt><dd>{{ data.trialEnd | date:'dd/MM/yyyy':'-0500' }}</dd> }
+        @if (data.paidUntil) { <dt>Pagado hasta</dt><dd>{{ data.paidUntil | date:'dd/MM/yyyy':'-0500' }}</dd> }
+        @if (data.courtesyUntil) { <dt>Cortesía hasta</dt><dd>{{ data.courtesyUntil | date:'dd/MM/yyyy':'-0500' }}</dd> }
+        @if (data.nextCharge) { <dt>Próximo cobro</dt><dd>{{ data.nextCharge | date:'dd/MM/yyyy':'-0500' }}</dd> }
+        @if (data.status === 'EXPIRED' && !data.paidUntil && !data.courtesyUntil && data.trialEnd) {
+          <dt>Fin de la prueba inicial</dt><dd>{{ data.trialEnd | date:'dd/MM/yyyy':'-0500' }}</dd>
+        }
+        <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitado' : data.administrativeStatus === 'SUSPENDED' ? 'Suspendido' : 'Pendiente de habilitación' }}</dd>
       </dl>
+      @if (data.mode === 'DISABLED' || data.paymentsEnabled === false) { <p>Los cobros están deshabilitados en este entorno.</p> }
+      @else { <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente medios de pago de prueba.</p> }
       @if (!data.administrativeActive) {
-        <p>Consulta en Administración institucional los pasos para habilitar el colegio.</p>
+        <p>Consulta con el administrador general la habilitación del colegio.</p>
       } @else if (data.status === 'EXPIRED' && !data.courtesyUntil && !data.canContract) {
         <p>Contacta con soporte para revisar la renovación.</p>
       }
@@ -71,7 +60,7 @@
         <div class="notice" role="group" aria-label="Confirmación">
           @if (confirmation === 'checkout') {
             <p>Vas a preparar un checkout recurrente de prueba por
-              {{ data.plan.monthlyAmount | currency:data.plan.currency:'symbol':'1.2-2' }} al mes.
+              S/ {{ data.plan.monthlyAmount | number:'1.0-2' }} al mes.
               La autorización se completa en el checkout.</p>
           } @else {
             <p>Vas a solicitar el fin de la renovación. El período ya pagado conserva su vigencia.</p>
@@ -86,8 +75,12 @@
     </section>
 
     <section>
-      <h2>Operaciones</h2>
-      @if (operations().length) {
+      <h2>Uso del plan</h2>
+      <dl><dt>Usuarios activos</dt><dd>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</dd>
+        <dt>Almacenamiento</dt><dd>{{ data.usedBytes / 1000000 | number:'1.0-2' }} de {{ data.plan.storageBytes / 1000000 | number:'1.0-2' }} MB</dd></dl>
+    </section>
+    @if (operations().length) {
+      <section><h2>Historial de operaciones</h2>
         <ul>
           @for (operation of operations(); track operation.id) {
             <li>{{ operation.recordedAt | date:'dd/MM/yyyy HH:mm':'-0500' }} · {{ labels[operation.event] || operation.event }}
@@ -96,9 +89,7 @@
           }
         </ul>
         @if (moreOperations()) { <button type="button" (click)="nextOperations()">Operaciones anteriores</button> }
-      } @else {
-        <p>Sin operaciones registradas.</p>
-      }
-    </section>
+      </section>
+    }
   }
-</main>
+</div>

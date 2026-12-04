@@ -25,7 +25,8 @@
     @if (!installation.enabled) {
       <p>La administración institucional está deshabilitada en esta instalación.</p>
     } @else if (platform) {
-      <app-platform-school />
+      @if (route.snapshot.data['schoolModule'] === 'reviews') { <app-agreement-reviews /> }
+      @else { <app-platform-school /> }
     } @else {
       <div class="school">
         @if (scopes().items.length > 1 || scopes().nextAfter) {
@@ -44,45 +45,36 @@
           </div>
         } @else if (!scopes().items.length && !error()) { <p>No hay instituciones asignadas para administrar.</p> }
         @if (institution !== null) {
-          @if (status(); as school) {
-            @if (view === 'summary') {
-              <section class="notice">
-                <h2>Acceso del colegio</h2>
-                @if (school.administrative === 'SUSPENDED') {
-                  <p>Suspensión administrativa. Solicita la reactivación a soporte.</p>
-                }
-                @if (!school.verified) {
+          @if (selected() === 'subscription') {
+            @if (status(); as school) {
+              @if (school.verified) {
+                <app-institutional-subscriptions [institutionId]="institution" />
+              } @else {
+                <section class="notice"><h2>ChemicalLab Institucional</h2><p>S/ 99 al mes</p>
                   <p>Verificación pendiente. Contacta con soporte para acreditar la representación del colegio.</p>
-                } @else if (!school.accepted) {
-                  <p>Falta aceptar las condiciones institucionales. Revisa el contrato a continuación.</p>
-                } @else if (school.administrative === 'PENDING') {
-                  <p>Colegio pendiente de habilitación por el administrador general.</p>
-                }
-                @if (school.administrative === 'ENABLED') { <p>Colegio habilitado.</p> }
-                <p>{{ school.term === 'NONE' && school.administrative === 'ENABLED' ? 'Vigencia comercial vencida' : terms[school.term] }}.</p>
-                @if (!school.paymentsEnabled) { <p>Los cobros están deshabilitados en este entorno.</p> }
-                @if (school.verified) {
-                  @if (school.term === 'NONE' && school.administrative === 'ENABLED' && !school.paymentsEnabled) {
-                    <p>Contacta con soporte para revisar la vigencia del colegio.</p>
-                  }
-                  <a [routerLink]="['/suscripcion-institucional']" [queryParams]="{institucion: institution}">Consultar suscripción</a>
-                }
-              </section>
-            }
-          }
-          @if (view === 'summary' && (principal() || permissions()?.roles)) {
-          <details class="school-documents" (toggle)="showingAgreements.set($any($event.target).open)">
-            <summary>Contrato y autorizaciones del colegio</summary>
-            @if (showingAgreements()) {
-              @for (school of [institution]; track school) {
-                <app-institutional-agreements [institutionId]="school" (changed)="refreshAfterAgreement()" />
+                  <p>{{ terms[school.term] }} · {{ school.administrative === 'SUSPENDED' ? 'Suspendido' : school.administrative === 'ENABLED' ? 'Habilitado' : 'Pendiente de habilitación' }}</p>
+                </section>
+              }
+              @if (school.verified && !school.accepted) {
+                <app-institutional-agreements [institutionId]="institution" (changed)="refreshAfterAgreement()" />
               }
             }
-          </details>
+          } @else if (selected() === 'reviews') {
+            <app-agreement-reviews [institutionId]="institution" />
+          } @else {
+          @if (view === 'summary' && status(); as school) {
+            @if (!school.verified || !school.accepted || school.administrative !== 'ENABLED' || school.term === 'NONE') {
+              <aside class="notice">
+                <p>{{ !school.verified ? 'Verificación pendiente del colegio.' : !school.accepted ? 'Falta aceptar las condiciones institucionales.' :
+                  school.administrative === 'SUSPENDED' ? 'Colegio suspendido. Contacta con soporte.' :
+                  school.administrative === 'PENDING' ? 'Pendiente de habilitación por ChemicalLab.' : 'La vigencia comercial ha vencido.' }}</p>
+                <button type="button" class="btn btn-secondary" (click)="changeView('subscription')">{{ school.verified && !school.accepted ? 'Revisar condiciones' : 'Ver suscripción' }}</button>
+              </aside>
+            }
           }
           @if (!schoolActive()) {
-            @if (!principal()) { <p>El colegio aún no tiene acceso administrativo. Consulta al responsable del colegio.</p> }
-          } @else if (selected() !== 'subscription') {
+            @if (!principal()) { <p>Consulta la habilitación con el responsable del colegio.</p> }
+          } @else {
           @if (view === 'summary') {
             <div class="metrics-grid">
               @for (column of columns.summary; track column[0]; let i = $index) {
@@ -118,6 +110,12 @@
                 </label>
               }
               @if (view === 'MEMBERS') {
+                <label>Filtrar por rol
+                  <select [(ngModel)]="roleFilter" (ngModelChange)="filterCreated(mine)" [disabled]="writing()">
+                    <option value="">Todos los roles</option><option value="ADMIN_INSTITUCION">Administradores</option>
+                    <option value="DOCENTE">Docentes</option><option value="ESTUDIANTE">Alumnos</option>
+                  </select>
+                </label>
                 <label>Mostrar
                   <select [ngModel]="mine" (ngModelChange)="filterCreated($event)" [disabled]="writing()">
                     <option [ngValue]="false">Todos</option>
@@ -165,6 +163,13 @@
                       <td>
                         @if (view === 'MEMBERS' && column[0] === 'name') {
                           <div class="person"><span aria-hidden="true">{{ buildInitials(row.name || '') }}</span>{{ row.name }}</div>
+                         } @else if (view === 'audit' && column[0] === 'detail') {
+                          <details><summary>Ver detalle</summary>
+                            <p>Evento #{{ row.id }} · {{ row['action'] }}</p>
+                            @if (row['target_id']) { <p>Registro #{{ row['target_id'] }}</p> }
+                            @if (row['actor_membership_id']) { <p>Autor #{{ row['actor_membership_id'] }}</p> }
+                            @if (row['subject_membership_id']) { <p>Miembro #{{ row['subject_membership_id'] }}</p> }
+                          </details>
                         } @else { {{ cell(row, column[0]) }} }
                       </td>
                     }
@@ -208,6 +213,7 @@
               <button type="button" [disabled]="busy() || writing()" (click)="loadRecords(cursor)">Cargar más</button>
             }
           }
+          }
           @if (busy()) { <p role="status">Consultando registros…</p> }
           }
         }
@@ -226,12 +232,9 @@
       }
       @if (view === 'MEMBERS') {
         @if (!editedMember) {
-        <label>Tipo de cuenta <select name="accountRole" [value]="selected() === 'ESTUDIANTE' ? 'ESTUDIANTE' : 'DOCENTE'" required>
+        <label>Tipo de cuenta <select name="accountRole" [value]="roleFilter === 'ESTUDIANTE' ? 'ESTUDIANTE' : 'DOCENTE'" required>
           <option value="DOCENTE">Docente</option><option value="ESTUDIANTE">Alumno</option>
-          @if (permissions()?.roles) {
-            <option value="GESTOR_USUARIOS">Gestor de usuarios</option>
-            <option value="COORDINADOR_ACADEMICO">Coordinador académico</option>
-          }
+
         </select></label>
         <label>Usuario nuevo <input name="username" autocomplete="off" minlength="3" maxlength="64"
           pattern="[\p{L}0-9][\p{L}\p{M}0-9._\-]*" required></label>

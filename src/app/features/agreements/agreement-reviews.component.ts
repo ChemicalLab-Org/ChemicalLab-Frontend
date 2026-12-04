@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
 import { AgreementsService, ReviewEntry, ReviewPermissions } from '../../core/services/agreements.service';
 
 @Component({
+  selector: 'app-agreement-reviews',
   imports: [DatePipe, FormsModule, RouterLink],
   templateUrl: './agreement-reviews.html',
   styleUrl: './agreements.scss',
@@ -42,12 +43,16 @@ export class AgreementReviewsComponent {
     INSTITUTION: 'Representación institucional',
   };
 
-  constructor() {
+  readonly institutionId = input<number | null>(null);
+
+  ngOnInit() {
     this.agreements.reviewPermissions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (permissions) => {
         this.permissions.set(permissions);
         const linkedSchool = Number(this.route.snapshot.queryParamMap.get('colegio'));
-        if (permissions.platform && linkedSchool > 0) this.institution = linkedSchool;
+        if (this.institutionId() !== null) {
+          this.institution = permissions.schools.some(s => s.id === this.institutionId()) ? this.institutionId() : null;
+        } else if (permissions.platform && linkedSchool > 0) this.institution = linkedSchool;
         else if (permissions.schools.length === 1) this.institution = permissions.schools[0].id;
         this.schoolChanged();
       },
@@ -56,6 +61,8 @@ export class AgreementReviewsComponent {
   }
 
   protected changeScope() {
+    this.result = this.basis = this.reference = this.until = '';
+    this.pending = null;
     this.entries.set(null);
     this.error.set('');
     this.status.set('');

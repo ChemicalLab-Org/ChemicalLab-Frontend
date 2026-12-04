@@ -33,7 +33,7 @@ describe('Administración del colegio', () => {
     expect(page.textContent).toContain('Colegio del Río');
     expect(page.textContent).toContain('Verificación pendiente');
     expect(page.textContent).toContain('Suscripción');
-    expect(page.textContent).toContain('cobros están deshabilitados');
+    expect(page.textContent).not.toContain('cobros están deshabilitados');
     http.verify();
   });
 
@@ -41,7 +41,7 @@ describe('Administración del colegio', () => {
     const { view, http, school } = setup(true, false);
     http.expectOne(school + '/summary').flush({});
     http.expectOne(school + '/permissions').flush({ users: true, roles: false, academic: false, library: false });
-    expect(view.nav().map(item => item.label)).toEqual(['Inicio', 'Usuarios', 'Docentes', 'Alumnos']);
+    expect(view.nav().map(item => item.label)).toEqual(['Inicio', 'Usuarios']);
     view.changeView('MEMBERS');
     const old = http.expectOne(school + '/users?after=0');
     view.filterCreated(true);

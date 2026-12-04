@@ -24,6 +24,7 @@ describe('institutional subscriptions', () => {
       plan: { version: 3, name: 'Plan HTTP', currency: 'PEN', monthlyAmount: 119, activeUsers: 140, storageBytes: 2_000_000_000 },
       activeUsers: 2, usedBytes: 5000,
     };
+    fixture.detectChanges();
     http.expectOne('/api/subscriptions/v1/institutions?after=0')
       .flush({ enabled: true, schools: [{ id: 1, name: 'Colegio A' }, { id: 2, name: 'Colegio B' }], nextAfter: null });
     const older = http.expectOne(first);

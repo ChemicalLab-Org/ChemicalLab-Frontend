@@ -1,15 +1,17 @@
-<main class="agreements-page">
+<section class="agreements-page">
+  @if (!institutionId()) {
   <h1>Autorizaciones de participación académica</h1>
   <p><a routerLink="/administracion-institucional">Volver a administración institucional</a></p>
+  }
   @if (error()) { <p role="alert">{{ error() }}</p> }
   <p role="status">{{ status() }}</p>
 
   @if (permissions(); as access) {
-    @if (institution || access.schools.length) {
+    @if (institution || (!institutionId() && access.schools.length)) {
       <form #reviewForm="ngForm" (ngSubmit)="save()" class="review-form">
         <fieldset [disabled]="busy()">
           <legend>Ámbito de la revisión</legend>
-          @if (access.schools.length) {
+          @if (!institutionId() && access.schools.length) {
             <label>Colegio
               <select name="institution" required [(ngModel)]="institution" (ngModelChange)="schoolChanged()">
                 @for (school of access.schools; track school.id) { <option [ngValue]="school.id">{{ school.name }}</option> }
@@ -81,4 +83,4 @@
       <p>Tu cuenta carece de facultades de revisión.</p>
     }
   }
-</main>
+</section>

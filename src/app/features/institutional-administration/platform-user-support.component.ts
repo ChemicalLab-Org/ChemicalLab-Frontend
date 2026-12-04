@@ -42,7 +42,7 @@ export class PlatformUserSupportComponent implements OnInit {
   readonly saving = signal(false);
   readonly error = signal('');
   readonly labels = MEMBER_ROLE_LABELS;
-  readonly options: MemberRole[] = ['GESTOR_USUARIOS', 'COORDINADOR_ACADEMICO', 'DOCENTE', 'ESTUDIANTE'];
+  readonly options: MemberRole[] = ['DOCENTE', 'ESTUDIANTE'];
 
   name = '';
   username = '';
