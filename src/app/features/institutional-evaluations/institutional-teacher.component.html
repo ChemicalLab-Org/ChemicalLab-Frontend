@@ -34,6 +34,9 @@
           <div class="actions">
             @if (row.canEdit) { <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="openDraft(row)">Editar</button> }
             @if (row.canPublish) { <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="publish(row)">Publicar</button> }
+            @if (row.canCreateSuccessor) {
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="createSuccessor(row)">Crear nueva revisión</button>
+            }
             @if (row.canAssign) { <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="openAssignment(row)">Asignar</button> }
           </div>
         </article>

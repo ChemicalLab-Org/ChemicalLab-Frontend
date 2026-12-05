@@ -32,6 +32,7 @@ export interface RevisionRow extends RevisionKey {
   canEdit: boolean;
   canPublish: boolean;
   canAssign: boolean;
+  canCreateSuccessor: boolean;
 }
 export interface EnrollmentRow { enrollmentId: number; student: string; }
 export interface RosterStudent { enrollmentId: number; displayName: string; username: string; }

@@ -191,17 +191,16 @@ export class TeacherDashboardComponent {
   readonly loading = signal(false);
   private checkAgain = false;
   readonly metricError = signal('');
-  private readonly routes = INSTITUTIONAL_TEACHER_ROUTES;
   readonly navItems = computed<readonly SidebarNavItem[]>(() => {
     if (!this.institutional) return TEACHER_NAV_ITEMS;
     return TEACHER_NAV_ITEMS.map(item => ({
-      ...item, route: this.routes[item.route] ?? item.route,
+      ...item, route: INSTITUTIONAL_TEACHER_ROUTES[item.route] ?? item.route,
       disabled: item.route.startsWith('/teacher/') && !this.scope(),
     }));
   });
   readonly visibleShortcuts = computed(() => !this.institutional ? this.shortcuts :
     this.shortcuts.filter(item => !!this.scope() || item.id === 'compounds')
-      .map(item => ({ ...item, route: item.route && (this.routes[item.route] ?? item.route) })));
+      .map(item => ({ ...item, route: item.route && (INSTITUTIONAL_TEACHER_ROUTES[item.route] ?? item.route) })));
 
 
   readonly userRole = 'Docente';

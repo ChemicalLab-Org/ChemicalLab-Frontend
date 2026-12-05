@@ -129,6 +129,18 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
     });
   }
 
+  createSuccessor(row: RevisionRow): void {
+    this.resetDetails();
+    this.run(this.api.command<RevisionReceipt>('POST', this.api.authoring(this.scope(), row) + '/successor',
+      { expectedVersion: row.version }), receipt => {
+      this.run(this.api.read<Draft>(this.api.authoring(this.scope(), receipt)), draft => {
+        this.setDraft(draft);
+        this.message.set('Nueva revisión creada.');
+        this.loadRevisions();
+      });
+    });
+  }
+
   openAssignment(row: RevisionRow): void {
     this.resetDetails();
     this.assignment.set(row);
