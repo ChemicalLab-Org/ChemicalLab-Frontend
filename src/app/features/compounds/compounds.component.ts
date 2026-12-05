@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TitleCasePipe } from '@angular/common';
@@ -73,18 +73,19 @@ interface ElementChoice {
   standalone: true,
   imports: [SidebarComponent, TitleCasePipe, CompoundAnimationComponent],
   styleUrls: ['./compounds.component.scss'],
+  host: { '[class.embedded-tool]': 'embedded()' },
   template: `
     <div class="layout">
-      <app-sidebar
+      @if (!embedded()) { <app-sidebar
         [navItems]="navItems()"
         [userName]="userName()"
         [userRole]="userRoleLabel()"
         [userInitials]="userInitials()"
         (onLogout)="handleLogout()"
         (onAction)="handleSidebarAction($event)"
-      />
+      /> }
 
-      <main class="main">
+      <div class="main" [attr.role]="embedded() ? null : 'main'">
         @if (examActive()) {
           <div class="alert alert-info" role="status">
             <span class="material-icons">science</span>
@@ -440,11 +441,12 @@ interface ElementChoice {
             }
           </div>
         </section>
-      </main>
+      </div>
     </div>
   `,
 })
 export class CompoundsComponent {
+  readonly embedded = input(false);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly engine = inject(ChemicalEngineService);

@@ -9,11 +9,13 @@ import { InstitutionalWhiteboardsScopeComponent } from '../institutional-evaluat
 import { ContentChoice } from '../institutional-evaluations/content-api';
 import { TeacherScopeEvents } from '../../core/services/teacher-scope-events.service';
 import { TeacherClassRosterComponent } from './teacher-class-roster.component';
+import { PeriodicTableComponent } from '../periodic-table/periodic-table.component';
+import { CompoundsComponent } from '../compounds/compounds.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService } from '../../core/services/user-management.service';
 import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
-import { TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
+import { INSTITUTIONAL_TEACHER_ROUTES, TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
 import { AuthResponse } from '../../shared/models';
 import { buildInitials, firstNameAndLastName } from '../../shared/utils/display-format.util';
 
@@ -39,7 +41,7 @@ interface ShortcutCard {
   selector: 'app-teacher-dashboard',
   standalone: true,
   imports: [SidebarComponent, InstitutionalTeacherComponent, InstitutionalTeacherResultsComponent, InstitutionalContentsScopeComponent,
-    InstitutionalWhiteboardsScopeComponent, TeacherClassRosterComponent],
+    InstitutionalWhiteboardsScopeComponent, TeacherClassRosterComponent, PeriodicTableComponent, CompoundsComponent],
   styleUrls: ['./teacher-dashboard.component.scss'],
   template: `
     <div class="layout" [class.layout--institutional]="institutional">
@@ -83,11 +85,16 @@ interface ShortcutCard {
             }
           </header>
         }
-        @if (section && institutional) {
+        @if (section === 'periodic-table') {
+          <app-periodic-table [embedded]="true" />
+        } @else if (section === 'compounds') {
+          <app-compounds [embedded]="true" />
+        } @else if (section && institutional) {
           @for (group of scopedView(); track group.institutionId + ':' + group.classId) {
             <section class="course-module">
               @switch (section) {
                 @case ('students') { <app-teacher-class-roster [scope]="group" /> }
+                @case ('passwords') { <app-teacher-class-roster [scope]="group" [resetPasswords]="true" /> }
                 @case ('contents') {
                   @defer { <app-institutional-contents-scope [scope]="contentScope(group)" [teacher]="true" /> }
                 }
@@ -184,21 +191,16 @@ export class TeacherDashboardComponent {
   readonly loading = signal(false);
   private checkAgain = false;
   readonly metricError = signal('');
-  private readonly routes: Record<string, string> = {
-    '/teacher/students': '/docencia/estudiantes', '/teacher/concepts': '/docencia/contenidos',
-    '/teacher/evaluations': '/docencia/evaluaciones', '/teacher/results': '/docencia/resultados',
-    '/teacher/whiteboards': '/docencia/pizarras',
-  };
+  private readonly routes = INSTITUTIONAL_TEACHER_ROUTES;
   readonly navItems = computed<readonly SidebarNavItem[]>(() => {
     if (!this.institutional) return TEACHER_NAV_ITEMS;
-    return TEACHER_NAV_ITEMS.filter(item => item.route !== '/teacher/passwords').map(item => ({
+    return TEACHER_NAV_ITEMS.map(item => ({
       ...item, route: this.routes[item.route] ?? item.route,
-      label: item.route === '/teacher/concepts' ? 'Contenidos' : item.route === '/teacher/whiteboards' ? 'Pizarras' : item.label,
-      disabled: !!this.routes[item.route] && !this.scope(),
+      disabled: item.route.startsWith('/teacher/') && !this.scope(),
     }));
   });
   readonly visibleShortcuts = computed(() => !this.institutional ? this.shortcuts :
-    this.shortcuts.filter(item => item.id !== 'passwords' && (!!this.scope() || item.id === 'compounds'))
+    this.shortcuts.filter(item => !!this.scope() || item.id === 'compounds')
       .map(item => ({ ...item, route: item.route && (this.routes[item.route] ?? item.route) })));
 
 

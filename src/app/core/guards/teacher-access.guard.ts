@@ -1,8 +1,7 @@
-import { HttpClient } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
-import { environment } from '../../../environments/environment';
+import { InstitutionalCatalogApi } from '../../features/institutional-evaluations/catalog-api';
 import { AuthService } from '../services/auth.service';
 
 export const teacherAccessGuard: CanActivateFn = route => {
@@ -11,9 +10,10 @@ export const teacherAccessGuard: CanActivateFn = route => {
   const forbidden = router.parseUrl('/forbidden');
   const installed = auth.currentUser()?.institutionalInstallation;
   if (route.data['teacherSection'] && !installed) return forbidden;
-  if (auth.currentRole() === 'DOCENTE') return true;
-  if (!installed || auth.currentRole() !== 'INSTITUCIONAL') return forbidden;
-  return inject(HttpClient).get<{ teacher: boolean }>(`${environment.apiUrl}/institution-administration/v1/roles`).pipe(
+  const role = auth.currentRole();
+  if (!installed) return role === 'DOCENTE' ? true : forbidden;
+  if (role !== 'DOCENTE' && role !== 'INSTITUCIONAL') return forbidden;
+  return inject(InstitutionalCatalogApi).teacherSchools().pipe(
     map(roles => roles.teacher ? true : forbidden),
     catchError(() => of(forbidden)),
   );

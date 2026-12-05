@@ -2,7 +2,7 @@
 <section aria-label="Contenidos de la sección">
   @if (teacher()) {
     <header class="page-header">
-      <div><h1 class="page-title">Contenidos</h1>
+      <div><h1 class="page-title">Contenidos conceptuales</h1>
         <p class="page-description">Crea y asigna contenidos de apoyo para tus estudiantes.</p></div>
       @if (scope().canCreate) {
         <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="newDraft()">

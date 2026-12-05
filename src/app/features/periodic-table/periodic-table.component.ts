@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { UsageMetricsService } from '../../core/services/usage-metrics.service';
@@ -6,7 +6,7 @@ import { ExamSessionService } from '../../core/services/exam-session.service';
 import { AttemptEventService } from '../../core/services/attempt-event.service';
 import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
 import { EXAM_EXIT_ACTION, STUDENT_NAV_ITEMS, examNavItems } from '../../shared/components/sidebar/student-nav';
-import { TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
+import { INSTITUTIONAL_TEACHER_ROUTES, TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
 import { ADMIN_NAV_ITEMS } from '../../shared/components/sidebar/admin-nav';
 import { UserRole } from '../../shared/models';
 import {
@@ -93,18 +93,19 @@ const ORBIT_3D_ROTATIONS: readonly number[] = [-22, 18, -8, 26, -16, 10, -24];
   standalone: true,
   imports: [SidebarComponent],
   styleUrls: ['./periodic-table.component.scss'],
+  host: { '[class.embedded-tool]': 'embedded()' },
   template: `
     <div class="layout">
-      <app-sidebar
+      @if (!embedded()) { <app-sidebar
         [navItems]="navItems()"
         [userName]="userName()"
         [userRole]="userRole()"
         [userInitials]="userInitials()"
         (onLogout)="handleLogout()"
         (onAction)="handleSidebarAction($event)"
-      />
+      /> }
 
-      <main class="main">
+      <div class="main" [attr.role]="embedded() ? null : 'main'">
         @if (examActive()) {
           <div class="alert alert-info" role="status">
             <span class="material-icons">science</span>
@@ -545,11 +546,12 @@ const ORBIT_3D_ROTATIONS: readonly number[] = [-22, 18, -8, 26, -16, 10, -24];
             </aside>
           }
         </div>
-      </main>
+      </div>
     </div>
   `,
 })
 export class PeriodicTableComponent {
+  readonly embedded = input(false);
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly usageMetrics = inject(UsageMetricsService);
@@ -856,7 +858,7 @@ export class PeriodicTableComponent {
   }
 
   goToCompounds(): void {
-    void this.router.navigateByUrl('/compounds');
+    void this.router.navigateByUrl(this.embedded() ? INSTITUTIONAL_TEACHER_ROUTES['/compounds'] : '/compounds');
   }
 
   handleLogout(): void {

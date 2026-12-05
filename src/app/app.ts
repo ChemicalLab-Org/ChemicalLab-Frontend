@@ -49,8 +49,8 @@ function mapUrlToModule(url: string): UsageModule | null {
   if (path === '/student-dashboard' || path === '/teacher-dashboard' || path === '/admin-dashboard') {
     return 'DASHBOARD';
   }
-  if (path === '/periodic-table') return 'PERIODIC_TABLE';
-  if (path === '/compounds') return 'COMPOUNDS';
+  if (path === '/periodic-table' || path === '/docencia/tabla-periodica') return 'PERIODIC_TABLE';
+  if (path === '/compounds' || path === '/docencia/formacion-compuestos') return 'COMPOUNDS';
   if (path === '/concepts') return 'CONCEPTS';
   // Resultados antes que evaluaciones para no clasificar /evaluations/results como EVALUATIONS.
   if (path === '/evaluations/results' || path.startsWith('/teacher/results')) return 'RESULTS';

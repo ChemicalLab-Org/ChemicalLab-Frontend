@@ -2,7 +2,7 @@ import { Component, OnInit, computed, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
-import { AttemptReceipt, AttemptRow, ClassChoice, EvaluationView, Page, Review } from './catalog-api';
+import { AttemptReceipt, AttemptRow, ClassChoice, EvaluationView, Page, Review, ReviewSummary } from './catalog-api';
 
 @Component({
   selector: 'app-institutional-teacher-results',
@@ -17,6 +17,8 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   readonly status = signal('');
   readonly selectedAttempt = signal<AttemptRow | null>(null);
   readonly review = signal<Review | null>(null);
+  readonly summarySelection = signal<{ evaluationId: number; title: string } | null>(null);
+  readonly summary = signal<ReviewSummary | null>(null);
   gradeFields: Record<number, { score: number | null; feedback: string }> = {};
   overallFeedback = '';
   adjustmentAmount: number | null = null;
@@ -41,6 +43,21 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   load(after = 0): void {
     this.run(this.api.catalog<AttemptRow>(this.scope(), 'reviewable-attempts', after), page => this.attempts.set(after
       ? { ...page, items: [...(this.attempts()?.items ?? []), ...page.items] } : page));
+  }
+
+  openSummary(evaluationId: number, title: string): void {
+    this.summarySelection.set({ evaluationId, title });
+    this.summary.set(null);
+    this.run(this.api.reviewSummary(this.scope(), evaluationId), summary => this.summary.set(summary),
+      'El resumen ya no está disponible para esta sección.');
+  }
+
+  closeSummary(): void {
+    if (this.busy()) return;
+    this.summarySelection.set(null);
+    this.summary.set(null);
+    this.error.set('');
+    this.retry.set(null);
   }
 
   openReview(row: AttemptRow): void {
@@ -101,6 +118,8 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
 
   protected override clearRestricted(): void {
     this.resetReview();
+    this.summarySelection.set(null);
+    this.summary.set(null);
     this.attempts.set(null);
   }
 

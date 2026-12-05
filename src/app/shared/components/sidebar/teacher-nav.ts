@@ -15,3 +15,14 @@ export const TEACHER_NAV_ITEMS: readonly SidebarNavItem[] = [
   { label: 'Resultados', icon: 'bar_chart', route: '/teacher/results' },
   { label: 'Restablecer contraseñas', icon: 'lock_reset', route: '/teacher/passwords' },
 ];
+
+export const INSTITUTIONAL_TEACHER_ROUTES: Readonly<Record<string, string>> = {
+  '/teacher/students': '/docencia/estudiantes',
+  '/teacher/concepts': '/docencia/contenidos',
+  '/teacher/evaluations': '/docencia/evaluaciones',
+  '/teacher/results': '/docencia/resultados',
+  '/teacher/whiteboards': '/docencia/pizarras',
+  '/teacher/passwords': '/docencia/contrasenas',
+  '/periodic-table': '/docencia/tabla-periodica',
+  '/compounds': '/docencia/formacion-compuestos',
+};

@@ -77,6 +77,18 @@
   }
 
   .workspace-meta { color: var(--color-neutral-600); font-size: var(--text-sm); }
+  .results-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+    gap: var(--space-3);
+    div {
+      padding: var(--space-3);
+      border: 1px solid var(--color-neutral-200);
+      border-radius: var(--radius-md);
+    }
+    dt { color: var(--color-neutral-600); font-size: var(--text-sm); }
+    dd { margin: var(--space-1) 0 0; font-weight: 700; }
+  }
   .table td { overflow-wrap: anywhere; }
 
   @media (max-width: 640px) {

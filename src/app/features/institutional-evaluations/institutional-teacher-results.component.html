@@ -3,7 +3,7 @@
     <div><h1 class="page-title">Resultados</h1>
       <p class="page-description">Consulta los intentos enviados y revisa las calificaciones de tu sección.</p></div>
   </header>
-  @if (!selectedAttempt()) { <ng-container [ngTemplateOutlet]="feedback" /> }
+  @if (!selectedAttempt() && !summarySelection()) { <ng-container [ngTemplateOutlet]="feedback" /> }
   @if (attempts(); as page) {
     <div class="workspace-filters">
       <label>Buscar resultados<input class="input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
@@ -16,6 +16,10 @@
       @for (group of groups(); track group[0]) {
         <article class="card workspace-card">
           <h2>{{ group[1].title }}</h2>
+          <div><button class="btn btn-primary btn-sm" type="button" [disabled]="busy()"
+            (click)="openSummary(group[0], group[1].title)">
+            <span class="material-icons" aria-hidden="true">bar_chart</span> Ver resumen
+          </button></div>
           @for (row of group[1].attempts; track row.attemptId) {
             <div>
               <p><strong>{{ row.student }}</strong> · Intento {{ row.attemptNumber }}</p>
@@ -42,6 +46,30 @@
     @if (page.nextAfter !== null) {
       <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="load(page.nextAfter)">Más resultados</button>
     }
+  }
+  @if (summarySelection(); as selected) {
+    <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="results-summary-title"
+      (cancel)="$event.preventDefault(); closeSummary()">
+      <header><h2 id="results-summary-title">Resumen de resultados</h2>
+        <button class="btn btn-ghost" type="button" aria-label="Cerrar" (click)="closeSummary()" [disabled]="busy()">
+          <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <p class="workspace-meta">{{ selected.title }} · {{ scope().className }}</p>
+      <ng-container [ngTemplateOutlet]="feedback" />
+      @if (summary(); as totals) {
+        <dl class="results-summary">
+          <div><dt>Intentos enviados</dt><dd>{{ totals.attempts }}</dd></div>
+          <div><dt>Calificados</dt><dd>{{ totals.graded }}</dd></div>
+          <div><dt>Promedio</dt><dd>{{ totals.average === null ? '—' : totals.average + ' / 20' }}</dd></div>
+          <div><dt>Porcentaje promedio</dt><dd>{{ totals.averagePercentage === null ? '—' : totals.averagePercentage + ' %' }}</dd></div>
+          <div><dt>Nota más alta</dt><dd>{{ totals.highest ?? '—' }}</dd></div>
+          <div><dt>Nota más baja</dt><dd>{{ totals.lowest ?? '—' }}</dd></div>
+          <div><dt>Aprobados</dt><dd>{{ totals.approved }}</dd></div>
+          <div><dt>Desaprobados</dt><dd>{{ totals.failed }}</dd></div>
+        </dl>
+      }
+    </dialog>
   }
   @if (selectedAttempt(); as row) {
     <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="review-title"

@@ -35,6 +35,23 @@ export interface RevisionRow extends RevisionKey {
 }
 export interface EnrollmentRow { enrollmentId: number; student: string; }
 export interface RosterStudent { enrollmentId: number; displayName: string; username: string; }
+export interface TeacherRoles {
+  teacher: boolean;
+  student: boolean;
+  schoolAdministrator: boolean;
+  teacherSchools: number;
+  teacherSchoolName: string | null;
+}
+export interface ReviewSummary {
+  attempts: number;
+  graded: number;
+  average: number | null;
+  averagePercentage: number | null;
+  highest: number | null;
+  lowest: number | null;
+  approved: number;
+  failed: number;
+}
 export interface AttemptRow extends DeliveryKey {
   attemptId: number;
   title: string;
@@ -141,10 +158,8 @@ export class InstitutionalCatalogApi {
     return this.page(`${this.root}/evaluation-catalog/NEW/v1/classes`, after);
   }
 
-  teacherSchools(): Observable<{ teacherSchools: number; teacherSchoolName: string | null }> {
-    return this.http.get<{ teacherSchools: number; teacherSchoolName: string | null }>(
-      `${environment.apiUrl}/institution-administration/v1/roles`,
-    );
+  teacherSchools(): Observable<TeacherRoles> {
+    return this.http.get<TeacherRoles>(`${environment.apiUrl}/institution-administration/v1/roles`);
   }
 
   rosterSummary(scope: ClassChoice): Observable<ClassSummary> {
@@ -157,6 +172,20 @@ export class InstitutionalCatalogApi {
 
   rosterStudents(scope: ClassChoice, after = 0): Observable<Page<RosterStudent>> {
     return this.page(`${this.base(scope)}/roster/v1/students`, after);
+  }
+
+  usernameAvailability(scope: ClassChoice, username: string): Observable<{ available: boolean }> {
+    return this.http.post<{ available: boolean }>(`${this.base(scope)}/roster/v1/username-availability`, { username });
+  }
+
+  resetRosterPassword(scope: ClassChoice, enrollmentId: number, command: { operationId: string; temporaryPassword: string }) {
+    return this.http.post<{ membershipId: number; username: string }>(
+      `${this.base(scope)}/roster/v1/students/${enrollmentId}/temporary-password`, command,
+    );
+  }
+
+  reviewSummary(scope: ClassChoice, evaluationId: number): Observable<ReviewSummary> {
+    return this.read<ReviewSummary>(`${this.base(scope)}/evaluation-catalog/NEW/v1/evaluations/${evaluationId}/review-summary`);
   }
 
   catalog<T>(scope: ClassChoice, suffix: string, after = 0): Observable<Page<T>> {
@@ -202,7 +231,7 @@ export abstract class EvaluationView {
   readonly error = signal('');
   readonly retry = signal<(() => void) | null>(null);
 
-  protected run<T>(request: Observable<T>, accept: (value: T) => void, forbidden?: string): void {
+  protected run<T>(request: Observable<T>, accept: (value: T) => void, forbidden?: string, conflict?: string): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
@@ -225,12 +254,12 @@ export abstract class EvaluationView {
           this.error.set('El recorrido institucional no está habilitado en este entorno.');
           this.clearRestricted();
         } else if (failure.status === 409) {
-          this.error.set('El estado cambió. Vuelve a consultar antes de repetir la operación.');
+          this.error.set(conflict ?? 'El estado cambió. Vuelve a consultar antes de repetir la operación.');
         } else if (failure.status === 400 || failure.status === 413) {
           this.error.set('Revisa los datos y los límites del formulario.');
         } else if (failure.status !== 401) {
           this.error.set('No se pudo confirmar la operación. Puedes repetir la misma solicitud.');
-          this.retry.set(() => this.run(request, accept, forbidden));
+          this.retry.set(() => this.run(request, accept, forbidden, conflict));
         }
       },
     });

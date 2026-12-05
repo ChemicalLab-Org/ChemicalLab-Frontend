@@ -13,6 +13,7 @@ import { StudentDashboardComponent } from './features/student-dashboard/student-
 import type { InstitutionalEvaluationsComponent } from './features/institutional-evaluations/institutional-evaluations.component';
 import type { TeacherDashboardComponent } from './features/teacher-dashboard/teacher-dashboard.component';
 import { teacherAccessGuard } from './core/guards/teacher-access.guard';
+import { teacherRouteRedirect } from './core/guards/teacher-route-redirect.guard';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
 import { TeacherStudentsComponent } from './features/teacher/students/teacher-students.component';
 import { TeacherPasswordsComponent } from './features/teacher/passwords/teacher-passwords.component';
@@ -41,9 +42,11 @@ const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dash
 const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
   ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
+  ['docencia/contrasenas', 'passwords'], ['docencia/tabla-periodica', 'periodic-table'],
+  ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
   path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
-  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherAccessGuard],
+  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
 
@@ -130,31 +133,31 @@ export const routes: Routes = [
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/passwords',
     component: TeacherPasswordsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/concepts',
     component: TeacherConceptsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalContentGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard, institutionalContentGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/evaluations',
     component: TeacherEvaluationsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/results',
     component: TeacherResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
@@ -165,7 +168,7 @@ export const routes: Routes = [
       import('./features/teacher/whiteboards/teacher-whiteboards.component').then(
         (m) => m.TeacherWhiteboardsComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalWhiteboardGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard, institutionalWhiteboardGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
@@ -245,13 +248,13 @@ export const routes: Routes = [
   {
     path: 'periodic-table',
     component: PeriodicTableComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, teacherRouteRedirect],
     data: { roles: ['ESTUDIANTE', 'DOCENTE', 'ADMINISTRADOR'] },
   },
   {
     path: 'compounds',
     component: CompoundsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, teacherRouteRedirect],
     data: { roles: ['ESTUDIANTE', 'DOCENTE', 'ADMINISTRADOR'] },
   },
   {
