@@ -15,7 +15,23 @@ export interface ContentRow extends RevisionKey {
   canPublish: boolean;
   canAssign: boolean;
   assigned: boolean;
+  /** Archivado: no admite cambios ni asignaciones nuevas. Ausente en servidores anteriores. */
+  archived?: boolean;
+  canArchive?: boolean;
 }
+/** Entrega de un contenido en la sección, tal como la administra el docente. */
+export interface ClassContentDelivery extends RevisionKey {
+  deliveryId: number;
+  number: number;
+  title: string;
+  category: string;
+  assignedAt: string;
+  recipients: number;
+  withdrawn: boolean;
+  archived: boolean;
+  canWithdraw: boolean;
+}
+export interface ContentClosure { operationId: string; kind: 'ARCHIVE' | 'WITHDRAW'; contentId: number; deliveryId: number | null; }
 export interface Delivery extends RevisionKey {
   deliveryId: number;
   number: number;
@@ -67,6 +83,18 @@ export class InstitutionalContentApi {
 
   assigned(scope: ClassChoice, after: number) {
     return this.http.get<Page<Delivery>>(this.base(scope) + '/assigned', { params: { after } });
+  }
+
+  deliveries(scope: ClassChoice, after: number) {
+    return this.http.get<Page<ClassContentDelivery>>(this.base(scope) + '/deliveries', { params: { after } });
+  }
+
+  archive(scope: ClassChoice, contentId: number) {
+    return this.http.post<ContentClosure>(`${this.base(scope)}/library/${contentId}/archive`, { operationId: crypto.randomUUID() });
+  }
+
+  withdraw(scope: ClassChoice, deliveryId: number) {
+    return this.http.post<ContentClosure>(`${this.base(scope)}/deliveries/${deliveryId}/withdraw`, { operationId: crypto.randomUUID() });
   }
 
   detail(scope: ClassChoice, key: RevisionKey, deliveryId?: number) {
