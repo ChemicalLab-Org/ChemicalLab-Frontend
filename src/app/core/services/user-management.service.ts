@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { EMPTY, Observable, expand, map, reduce } from 'rxjs';
 import { ClassChoice, InstitutionalCatalogApi, RosterStudent } from '../../features/institutional-evaluations/catalog-api';
-import { TeacherScopeService } from './teacher-scope.service';
+import { TeacherScopeService, sectionGroup } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 import {
   CreateStudentRequest,
@@ -145,12 +145,6 @@ export class UserManagementService {
       reduce((rows, page) => rows.concat(page.items.map(item => toStudent(scope, item))), [] as StudentResponse[]),
     );
   }
-}
-
-/** Grado y letra de la sección institucional ("3.° B", "3B"); si no se reconocen, el nombre completo. */
-function sectionGroup(scope: ClassChoice): { grade: string; section: string } {
-  const match = /^\s*(\d+)\D*?([A-Za-zÑñ])\s*$/.exec(scope.className);
-  return match ? { grade: match[1], section: match[2].toUpperCase() } : { grade: scope.className, section: '' };
 }
 
 function toStudent(scope: ClassChoice, item: RosterStudent): StudentResponse {

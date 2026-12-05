@@ -40,7 +40,7 @@ const accessSetup = () => import('./features/auth/change-password/change-passwor
 const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dashboard.component')
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
-  ['teacher-dashboard', undefined], ['docencia/contenidos', 'contents'],
+  ['teacher-dashboard', undefined],
   ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
   ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
@@ -126,6 +126,7 @@ export const routes: Routes = [
   // Rutas institucionales anteriores: las pantallas docentes originales atienden también al panel institucional.
   { path: 'docencia/estudiantes', redirectTo: 'teacher/students', pathMatch: 'full' },
   { path: 'docencia/contrasenas', redirectTo: 'teacher/passwords', pathMatch: 'full' },
+  { path: 'docencia/contenidos', redirectTo: 'teacher/concepts', pathMatch: 'full' },
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
@@ -141,7 +142,7 @@ export const routes: Routes = [
   {
     path: 'teacher/concepts',
     component: TeacherConceptsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard, institutionalContentGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
     data: { roles: ['DOCENTE'] },
   },
   {

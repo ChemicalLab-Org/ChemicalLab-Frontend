@@ -17,7 +17,6 @@ export const TEACHER_NAV_ITEMS: readonly SidebarNavItem[] = [
 ];
 
 export const INSTITUTIONAL_TEACHER_ROUTES: Readonly<Record<string, string>> = {
-  '/teacher/concepts': '/docencia/contenidos',
   '/teacher/evaluations': '/docencia/evaluaciones',
   '/teacher/results': '/docencia/resultados',
   '/teacher/whiteboards': '/docencia/pizarras',

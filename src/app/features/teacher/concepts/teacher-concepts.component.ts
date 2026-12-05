@@ -1,3 +1,4 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { fileDownloadName } from '../../../shared/utils/safe-file.util';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -52,7 +53,7 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-teacher-concepts',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent],
+  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-concepts.component.scss'],
   template: `
     <div class="layout">
@@ -65,6 +66,7 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="reloadScope()" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Contenidos conceptuales</h1>
@@ -867,6 +869,12 @@ export class TeacherConceptsComponent {
   // ===========================================================================
   // Carga de datos
   // ===========================================================================
+
+  reloadScope(): void {
+    this.detailConcept.set(null);
+    this.loadConcepts();
+    this.loadGradeSectionOptions();
+  }
 
   loadConcepts(): void {
     this.loading.set(true);

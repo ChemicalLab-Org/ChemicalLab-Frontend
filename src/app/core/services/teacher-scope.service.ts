@@ -22,6 +22,11 @@ export class TeacherScopeService {
     return !!this.auth.currentUser()?.institutionalInstallation;
   }
 
+  /** Pantallas docentes en una instalación institucional (los servicios compartidos con el alumno no cambian). */
+  get teacherMode(): boolean {
+    return this.institutional && this.auth.currentRole() !== 'ESTUDIANTE';
+  }
+
   /** Activa (o revalida) el contexto docente de la cuenta actual. */
   start(): void {
     const userId = this.auth.currentUser()?.userId;
@@ -53,4 +58,10 @@ export class TeacherScopeService {
       }),
     );
   }
+}
+
+/** Grado y letra de la sección institucional ("3.° B", "3B"); si no se reconocen, el nombre completo. */
+export function sectionGroup(scope: ClassChoice): { grade: string; section: string } {
+  const match = /^\s*(\d+)\D*?([A-Za-zÑñ])\s*$/.exec(scope.className);
+  return match ? { grade: match[1], section: match[2].toUpperCase() } : { grade: scope.className, section: '' };
 }

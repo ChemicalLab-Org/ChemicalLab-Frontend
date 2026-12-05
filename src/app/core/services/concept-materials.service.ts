@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { InstitutionalConceptsAdapter } from './institutional-concepts.adapter';
+import { TeacherScopeService } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 import {
   QueryPage,
@@ -22,9 +24,12 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ConceptMaterialsService {
   private readonly http = inject(HttpClient);
+  private readonly scope = inject(TeacherScopeService);
+  private readonly institutional = inject(InstitutionalConceptsAdapter);
   private readonly baseUrl = `${environment.apiUrl}/concepts`;
 
   listMaterials(conceptId:number,page=0):Observable<QueryPage<ConceptMaterialResponse>> {
+    if (this.scope.teacherMode) return this.institutional.materials(conceptId, page);
     return this.http.get<QueryPage<ConceptMaterialResponse>>(`${this.baseUrl}/${conceptId}/materials`,{params:{page,size:25}});
   }
 
@@ -34,6 +39,7 @@ export class ConceptMaterialsService {
     file: File,
     title?: string
   ): Observable<ConceptMaterialResponse> {
+    if (this.scope.teacherMode) return this.institutional.upload(conceptId, file, title);
     const formData = new FormData();
     formData.append('file', file);
     if (title && title.trim().length > 0) {
@@ -50,6 +56,7 @@ export class ConceptMaterialsService {
     conceptId: number,
     request: CreateMaterialLinkRequest
   ): Observable<ConceptMaterialResponse> {
+    if (this.scope.teacherMode) return this.institutional.addLink(conceptId, request);
     return this.http.post<ConceptMaterialResponse>(
       `${this.baseUrl}/teacher/${conceptId}/materials/link`,
       request
@@ -58,6 +65,7 @@ export class ConceptMaterialsService {
 
   /** Retira un material (archivo o enlace) de un contenido del docente. */
   deleteMaterial(conceptId: number, materialId: number): Observable<void> {
+    if (this.scope.teacherMode) return this.institutional.remove(conceptId, materialId);
     return this.http.delete<void>(
       `${this.baseUrl}/teacher/${conceptId}/materials/${materialId}`
     );
@@ -68,6 +76,7 @@ export class ConceptMaterialsService {
    * previsualizar imágenes validadas; PDF/PPT/PPTX se descargan como adjuntos.
    */
   downloadMaterial(conceptId: number, materialId: number): Observable<Blob> {
+    if (this.scope.teacherMode) return this.institutional.download(conceptId, materialId);
     return this.http.get(
       `${this.baseUrl}/${conceptId}/materials/${materialId}/download`,
       { responseType: 'blob' }
