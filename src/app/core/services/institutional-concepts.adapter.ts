@@ -43,11 +43,15 @@ export class InstitutionalConceptsAdapter {
     return this.scope.run(scope => forkJoin({
       rows: all(after => this.api.library(scope, after)),
       deliveries: this.deliveries(scope),
-    }).pipe(map(({ rows, deliveries }) => {
+    }).pipe(switchMap(({ rows, deliveries }) => {
       this.latest = latestRevisions(rows);
       // La biblioteca incluye lo publicado de otras secciones del colegio: la pantalla solo muestra la sección activa.
-      return [...this.latest.values()].filter(row => row.inClass !== false).sort((a, b) => b.contentId - a.contentId)
-        .map(row => this.concept(scope, row, deliveries));
+      const visible = [...this.latest.values()].filter(row => row.inClass !== false).sort((a, b) => b.contentId - a.contentId);
+      if (!visible.length) return of([]);
+      // La fila del catálogo solo trae título y categoría: "Editar" en la lista necesita el texto completo de la revisión.
+      return forkJoin(visible.map(row => this.api.detail(scope, row).pipe(
+        catchError(() => of(undefined)),
+        map(detail => this.concept(scope, row, deliveries, detail)))));
     })));
   }
 
