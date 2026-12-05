@@ -46,9 +46,6 @@
                   <p>{{ terms[school.term] }} · {{ school.administrative === 'SUSPENDED' ? 'Suspendido' : school.administrative === 'ENABLED' ? 'Habilitado' : 'Pendiente de habilitación' }}</p>
                 </section>
               }
-              @if (school.verified) {
-                <app-institutional-agreements [institutionId]="institution" (changed)="refreshAfterAgreement()" />
-              }
             }
           } @else {
           @if (view === 'summary' && status(); as school) {
@@ -57,8 +54,17 @@
                 <p>{{ !school.verified ? 'Verificación pendiente del colegio.' : !school.accepted ? 'Falta aceptar las condiciones institucionales.' :
                   school.administrative === 'SUSPENDED' ? 'Colegio suspendido. Contacta con soporte.' :
                   school.administrative === 'PENDING' ? 'Pendiente de habilitación por ChemicalLab.' : 'La vigencia comercial ha vencido.' }}</p>
-                <button type="button" class="btn btn-secondary" (click)="changeView('subscription')">{{ school.verified && !school.accepted ? 'Revisar condiciones' : 'Ver suscripción' }}</button>
+                @if (school.verified && !school.accepted) {
+                  <a class="btn btn-secondary" routerLink="/administracion-institucional/condiciones"
+                    [queryParams]="{ institucion: institution }">Revisar condiciones</a>
+                } @else {
+                  <button type="button" class="btn btn-secondary" (click)="changeView('subscription')">Ver suscripción</button>
+                }
               </aside>
+            }
+            @if (school.verified && school.accepted) {
+              <p><a routerLink="/administracion-institucional/condiciones"
+                [queryParams]="{ institucion: institution }">Consultar condiciones institucionales</a></p>
             }
           }
           @if (!schoolActive()) {
@@ -142,6 +148,7 @@
                 <button class="btn btn-secondary" type="button" [disabled]="writing()" (click)="completeDelivery()">Descartar aviso</button>
               </div>
             }
+            @if (copyStatus()) { <p role="status">{{ copyStatus() }}</p> }
             <div class="table-container"><table class="table">
               <thead><tr>
                 @for (column of columns[view]; track column[0]) { <th scope="col">{{ column[1] }}</th> }
@@ -154,7 +161,13 @@
                       <td>
                         @if (view === 'MEMBERS' && column[0] === 'name') {
                           <div class="person"><span aria-hidden="true">{{ buildInitials(row.name || '') }}</span>{{ row.name }}</div>
-                         } @else if (view === 'audit' && column[0] === 'detail') {
+                        } @else if (view === 'CLASSES' && column[0] === 'code' && row['code']) {
+                          <div class="section-code">
+                            <code>{{ row['code'] }}</code>
+                            <button type="button" class="btn btn-secondary btn-sm" [attr.aria-label]="'Copiar código ' + row['code']"
+                              (click)="copySectionCode('' + row['code'])">Copiar</button>
+                          </div>
+                        } @else if (view === 'audit' && column[0] === 'detail') {
                           <details><summary>Ver detalle</summary>
                             <p>Evento #{{ row.id }} · {{ row['action'] }}</p>
                             @if (row['target_id']) { <p>Registro #{{ row['target_id'] }}</p> }
@@ -251,16 +264,24 @@
         <p>Usuario · {{ editedMember?.['username'] }}</p>
         <label>Nombre para mostrar <input name="displayName" [value]="editedMember?.name || ''" maxlength="200" required></label>
       }
-      @if (view === 'CLASSES') { <label>Código <input name="code" maxlength="64" required></label> }
       @for (lookupName of lookups(); track lookupName) {
         <div>
-          <label>{{ lookupLabels[lookupName] }}
-            <select [name]="lookupName" required>
-              <option value="">Selecciona</option>
-              @for (item of choices()[lookupName]?.items ?? []; track item.id) {
-                <option [value]="item.id">{{ item.name }}</option>
-              }
-            </select>
+          <label>{{ lookupLabel(lookupName) }}
+            @if (lookupName === 'CLASSES') {
+              <select name="CLASSES" [ngModel]="episodeClassId" (ngModelChange)="episodeClassId = $event; earlierEnd = false" required>
+                <option value="">Selecciona</option>
+                @for (item of choices().CLASSES?.items ?? []; track item.id) {
+                  <option [value]="item.id">{{ item.name }} · {{ item['code'] }}</option>
+                }
+              </select>
+            } @else {
+              <select [name]="lookupName" required>
+                <option value="">Selecciona</option>
+                @for (item of choices()[lookupName]?.items ?? []; track item.id) {
+                  <option [value]="item.id">{{ item.name }}{{ lookupName === 'ACADEMIC_MEMBERS' ? ' · ' + item['username'] : '' }}</option>
+                }
+              </select>
+            }
           </label>
           @if (choices()[lookupName]?.nextAfter; as cursor) {
             <button type="button" (click)="lookup(lookupName, cursor)">Más opciones</button>
@@ -270,8 +291,19 @@
       @if (view === 'PERIODS') {
         <label>Inicio (hora local) <input name="from" type="datetime-local" required></label>
       }
-      @if (view === 'PERIODS' || view === 'ENROLLMENTS' || view === 'TEACHING' || view === 'FACULTIES') {
+      @if (view === 'PERIODS' || view === 'FACULTIES') {
         <label>Fin (hora local) <input name="until" type="datetime-local" required></label>
+      }
+      @if (view === 'TEACHING' || view === 'ENROLLMENTS') {
+        @if (episodeClose(); as close) {
+          <div class="episode-end">
+            <p>Fin previsto al cierre del período · {{ dateInLima(close) }} (Lima)</p>
+            <label class="earlier-end"><input type="checkbox" name="earlierEnd" [(ngModel)]="earlierEnd"> Indicar un fin anterior</label>
+            @if (earlierEnd) {
+              <label>Fin (hora de Lima) <input name="until" type="datetime-local" [max]="maxEpisodeEnd(close)" required></label>
+            }
+          </div>
+        }
       }
       @if (view === 'TEACHING' || view === 'FACULTIES') {
         <label>{{ view === 'TEACHING' ? 'Función docente' : 'Facultad' }}

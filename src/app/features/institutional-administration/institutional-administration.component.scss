@@ -29,6 +29,10 @@ label { display: grid; gap: var(--space-2); font-size: .9rem; min-width: 0; }
 input, select { min-width: 0; max-width: 100%; font: inherit; color: inherit; background: white;
   border: 1px solid var(--color-neutral-300); border-radius: var(--radius-md); padding: .65rem; }
 .entry { display: grid; gap: var(--space-4); }
+.section-code { display: flex; gap: var(--space-2); align-items: center; }
+.episode-end { display: grid; gap: var(--space-2); }
+.episode-end p { margin: 0; }
+.episode-end .earlier-end { display: flex; align-items: center; }
 .entry .actions { justify-content: flex-end; }
 button.card { text-align: left; font-family: inherit; }
 button:disabled { opacity: .55; cursor: default; }

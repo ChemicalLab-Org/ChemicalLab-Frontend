@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -30,9 +30,9 @@ export class InstitutionalAgreementsComponent {
   protected readonly error = signal('');
   protected readonly status = signal('');
   private readonly requests = new Map<AgreementAction, string>();
-  readonly institutionId = input<number | null>(null);
-  readonly changed = output<void>();
-  protected readonly personal = inject(ActivatedRoute).snapshot.data['personalConsents'] === true;
+  private readonly route = inject(ActivatedRoute);
+  readonly institutionId = input<number | null>(Number(this.route.snapshot.queryParamMap?.get('institucion')) || null);
+  protected readonly personal = this.route.snapshot.data['personalConsents'] === true;
   protected readonly items = computed(() => this.overview()?.items.filter(item =>
     this.personal ? item.document.kind === 'CONSENT' && item.decisionAuthority !== null
       : item.document.kind === 'INSTITUTIONAL' && item.document.institutionId === this.institutionId()) ?? []);
@@ -103,7 +103,6 @@ export class InstitutionalAgreementsComponent {
         this.text.set(null);
         this.status.set('Tu decisión quedó registrada.');
         this.loadOverview();
-        this.changed.emit();
         if (this.historyRequested()) this.loadHistory();
 
       },

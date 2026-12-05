@@ -8,10 +8,9 @@ import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angula
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { PlatformDialogComponent } from './platform-dialog.component';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { InstitutionalAgreementsComponent } from '../agreements/institutional-agreements.component';
 
 import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
 import { AuthService } from '../../core/services/auth.service';
@@ -21,7 +20,7 @@ import { PLATFORM_NAV_ITEMS } from '../../shared/components/sidebar/platform-nav
 
 type View = 'summary' | 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'ENROLLMENTS' | 'TEACHING' |
   'FACULTIES' | 'activity' | 'audit';
-type Lookup = 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'RESOURCES';
+type Lookup = 'PERIODS' | 'CLASSES' | 'MEMBERS' | 'ACADEMIC_MEMBERS' | 'RESOURCES';
 type Value = string | number | boolean | null;
 type Row = { id: number; name?: string } & Record<string, Value | undefined>;
 interface Page { items: Row[]; nextAfter: number | null }
@@ -36,9 +35,16 @@ interface SchoolStatus {
 }
 interface Credentials { username: string; temporaryPassword: string }
 
+const limaDateTime = new Intl.DateTimeFormat('es-PE', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima',
+});
+const limaDateInput = new Intl.DateTimeFormat('sv-SE', {
+  year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Lima',
+});
+
 @Component({
   selector: 'app-institutional-administration',
-  imports: [SchoolAccountFormComponent, PlatformCredentialContentComponent, AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, InstitutionalAgreementsComponent, SidebarComponent, PlatformSchoolComponent],
+  imports: [SchoolAccountFormComponent, PlatformCredentialContentComponent, AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, RouterLink, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
   host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],
@@ -104,14 +110,17 @@ export class InstitutionalAdministrationComponent implements OnInit {
   readonly classGrades = [1, 2, 3, 4, 5];
   readonly classSections = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
   classSection = '';
+  episodeClassId = '';
+  earlierEnd = false;
+  readonly copyStatus = signal('');
   readonly columns: Record<View, ReadonlyArray<[string, string]>> = {
     summary: [['members', 'Miembros vigentes'], ['classes', 'Clases vigentes'], ['evaluations', 'Evaluaciones'],
       ['contents', 'Contenidos'], ['boards', 'Pizarras']],
     PERIODS: [['name', 'Período'], ['valid_from', 'Inicio'], ['valid_until', 'Fin'], ['open', 'Abierto']],
     CLASSES: [['name', 'Clase'], ['code', 'Código'], ['period', 'Período'], ['active', 'Abierta']],
     MEMBERS: [['name', 'Nombre'], ['username', 'Usuario'], ['state', 'Estado'], ['roles', 'Roles vigentes']],
-    ENROLLMENTS: [['class_name', 'Clase'], ['membership_id', 'Miembro #'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
-    TEACHING: [['class_name', 'Clase'], ['membership_id', 'Miembro #'], ['faculty', 'Función'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
+    ENROLLMENTS: [['class_name', 'Clase'], ['membership_id', 'Alumno #'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
+    TEACHING: [['class_name', 'Clase'], ['membership_id', 'Docente #'], ['faculty', 'Función'], ['valid_until', 'Fin previsto'], ['ended_at', 'Baja']],
     FACULTIES: [['resource_id', 'Recurso #'], ['membership_id', 'Miembro #'], ['faculty', 'Facultad'],
       ['valid_until', 'Fin previsto'], ['revoked_at', 'Revocación']],
     activity: [['source', 'Módulo'], ['action', 'Acción'], ['actor_membership_id', 'Actor #'],
@@ -150,12 +159,6 @@ export class InstitutionalAdministrationComponent implements OnInit {
       }, error: failure => this.report(failure) });
   }
 
-  refreshAfterAgreement(): void {
-    this.loadStatus();
-    this.error.set('');
-    if (this.institution !== null) this.resetRecords();
-  }
-
   ngOnInit(): void {
     this.http.get<Access>(`${this.root}/institution-administration/v1/access`)
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -179,7 +182,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
     const url = `${this.root}/institution-administration/v1/institutions`;
     this.read(this.http.get<Page>(url, { params: { after } }), result => {
       this.append(this.scopes, result, after);
-      if (this.requestedModule && this.requestedSchool) {
+      if (this.requestedSchool) {
         if (result.items.some(school => school.id === this.requestedSchool)) this.changeScope(this.requestedSchool);
         else if (result.nextAfter) this.loadScopes(result.nextAfter);
       } else if (!this.platform && !after && result.items.length === 1 && result.nextAfter === null) {
@@ -249,6 +252,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
     if (!section || !this.showSection(section.key) || this.writing()) return;
     this.reload.next();
     this.selected.set(action);
+    this.copyStatus.set('');
     this.view = section.key;
     this.roleFilter = '';
     this.mine = false;
@@ -312,8 +316,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
       this.lookup('PERIODS');
     }
     if (this.view === 'TEACHING' || this.view === 'ENROLLMENTS') {
+      this.episodeClassId = '';
+      this.earlierEnd = false;
       this.lookup('CLASSES');
-      this.lookup('MEMBERS');
+      this.lookup('ACADEMIC_MEMBERS');
     }
     if (this.view === 'FACULTIES') {
       this.lookup('RESOURCES');
@@ -324,8 +330,11 @@ export class InstitutionalAdministrationComponent implements OnInit {
   lookup(section: Lookup, after = 0): void {
     if (!after && this.choices()[section]) return;
     let params = new HttpParams().set('after', after);
+    const url = section === 'ACADEMIC_MEMBERS' ? '/eligible-members' : '/records/' + section;
+    if (section === 'ACADEMIC_MEMBERS') params = params.set('role', this.view === 'TEACHING' ? 'DOCENTE' : 'ESTUDIANTE');
     if (section === 'RESOURCES') params = params.set('library', this.library);
-    this.read(this.http.get<Page>(`${this.scopeUrl}/records/${section}`, { params }), result => {
+    this.read(this.http.get<Page>(this.scopeUrl + url, { params }), result => {
+      if (section === 'CLASSES') result = { ...result, items: result.items.filter(row => row['effective'] === true) };
       this.choices.update(current => ({ ...current, [section]: this.merge(current[section], result, after) }));
     });
   }
@@ -346,7 +355,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
       case 'CLASSES':
         suffix = '/classes';
         body = { grade: Number(value('grade')), section: value('section') === 'custom' ? value('customSection') : value('section'),
-          code: value('code'), periodId: Number(value('PERIODS')) };
+          periodId: Number(value('PERIODS')) };
         break;
       case 'MEMBERS':
         if (this.editedMember) {
@@ -358,7 +367,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
       case 'ENROLLMENTS':
       case 'TEACHING':
         suffix = this.view === 'TEACHING' ? '/teaching' : '/enrollments';
-        body = { classId: Number(value('CLASSES')), membershipId: Number(value('MEMBERS')), until: iso('until'),
+        body = { classId: Number(value('CLASSES')), membershipId: Number(value('ACADEMIC_MEMBERS')),
+          ...(this.earlierEnd ? { until: new Date(value('until') + '-05:00').toISOString() } : {}),
           ...(this.view === 'TEACHING' ? { faculty: value('faculty') } : {}) };
         break;
       case 'FACULTIES':
@@ -474,12 +484,29 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   cell(row: Row, key: string): Value {
     if (this.view === 'audit' && key === 'action') return auditAction(String(row[key]), this.roleNames);
-    if (key === 'created_at' && row[key]) return new Intl.DateTimeFormat('es-PE', {
-      dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Lima',
-    }).format(new Date(String(row[key])));
+    const episodeDate = ['ENROLLMENTS', 'TEACHING'].includes(this.view) && ['valid_until', 'ended_at'].includes(key);
+    if ((key === 'created_at' || episodeDate) && row[key]) return this.dateInLima(String(row[key]));
     if (key === 'roles') return String(row[key] ?? '').split(',').map(role => this.roleNames[role] ?? role).join(', ') || '—';
     if (key === 'state') return row[key] === 'ACTIVE' ? 'Activo' : 'Suspendido';
     return this.display(row[key]);
+  }
+
+  dateInLima(instant: string): string { return limaDateTime.format(new Date(instant)); }
+
+  episodeClose(): string | null {
+    const end = this.choices().CLASSES?.items.find(row => String(row.id) === this.episodeClassId)?.['period_end'];
+    return typeof end === 'string' ? end : null;
+  }
+
+  maxEpisodeEnd(instant: string): string { return limaDateInput.format(new Date(instant)).replace(' ', 'T'); }
+
+  async copySectionCode(code: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(code);
+      this.copyStatus.set('Código ' + code + ' copiado.');
+    } catch {
+      this.copyStatus.set('Selecciona el código y cópialo manualmente.');
+    }
   }
 
   display(value: Value | undefined): Value {
@@ -491,15 +518,16 @@ export class InstitutionalAdministrationComponent implements OnInit {
     switch (this.view) {
       case 'CLASSES': return ['PERIODS'];
       case 'TEACHING':
-      case 'ENROLLMENTS': return ['CLASSES', 'MEMBERS'];
+      case 'ENROLLMENTS': return ['CLASSES', 'ACADEMIC_MEMBERS'];
       case 'FACULTIES': return ['RESOURCES', 'MEMBERS'];
       default: return [];
     }
   }
 
-  readonly lookupLabels: Record<Lookup, string> = {
-    PERIODS: 'Período', CLASSES: 'Clase', MEMBERS: 'Miembro', RESOURCES: 'Recurso',
-  };
+  lookupLabel(lookup: Lookup): string {
+    if (lookup === 'ACADEMIC_MEMBERS') return this.view === 'TEACHING' ? 'Docente' : 'Alumno';
+    return { PERIODS: 'Período', CLASSES: 'Clase', MEMBERS: 'Miembro', RESOURCES: 'Recurso' }[lookup];
+  }
 
   private merge(current: Page | undefined, result: Page, after: number): Page {
     return { items: after ? [...(current?.items ?? []), ...result.items] : result.items, nextAfter: result.nextAfter };

@@ -309,6 +309,14 @@ export const routes: Routes = [
   },
 
   {
+    path: 'administracion-institucional/condiciones',
+    title: 'Condiciones institucionales | ChemicalLab',
+    data: { accountControls: 'hidden', institutionalPendingAllowed: true },
+    loadComponent: () => import('./features/agreements/institutional-agreements.component')
+      .then(module => module.InstitutionalAgreementsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
+  },
+  {
     path: 'suscripcion-institucional',
     data: { schoolModule: 'subscription', accountControls: 'sidebar', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
