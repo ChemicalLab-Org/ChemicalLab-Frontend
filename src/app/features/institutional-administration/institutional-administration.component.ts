@@ -1,6 +1,5 @@
 import { SchoolAccount, SchoolAccountFormComponent, generateTemporaryPassword } from './school-account-form.component';
 import { PlatformCredentialContentComponent } from './platform-recovery.component';
-import { AgreementReviewsComponent } from '../agreements/agreement-reviews.component';
 import { InstitutionalSubscriptionsComponent } from '../institutional-subscriptions/institutional-subscriptions.component';
 import { auditAction } from './school-history';
 import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
@@ -44,7 +43,7 @@ const limaDateInput = new Intl.DateTimeFormat('sv-SE', {
 
 @Component({
   selector: 'app-institutional-administration',
-  imports: [SchoolAccountFormComponent, PlatformCredentialContentComponent, AgreementReviewsComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, RouterLink, SidebarComponent, PlatformSchoolComponent],
+  imports: [SchoolAccountFormComponent, PlatformCredentialContentComponent, InstitutionalSubscriptionsComponent, PlatformDialogComponent, FormsModule, RouterLink, SidebarComponent, PlatformSchoolComponent],
   templateUrl: './institutional-administration.component.html',
   host: { '[class.platform-active]': 'access()?.platform' },
   styleUrls: ['../admin-dashboard/admin-dashboard.component.scss', './institutional-administration.component.scss'],

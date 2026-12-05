@@ -81,13 +81,6 @@ export const routes: Routes = [
     pathMatch: 'full',
   },
   {
-    path: 'plataforma/casos-academicos',
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { platformModule: 'academicCases', accountControls: 'sidebar' },
-    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
-      .then(m => m.InstitutionalAdministrationComponent),
-  },
-  {
     path: 'mi-cuenta/acuerdos/:id',
     canActivate: [authGuard],
     loadComponent: agreementDocuments,
