@@ -22,7 +22,7 @@ describe('landing after initial access', () => {
   });
   it.each(['DOCENTE', 'ESTUDIANTE'] as const)('opens the native academic route for an institutional %s', async value => {
     role = value; const fixture = TestBed.createComponent(RoleRedirectComponent); await fixture.whenStable();
-    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(value === 'DOCENTE' ? '/teacher-dashboard' : '/evaluaciones-institucionales');
+    expect(router.navigateByUrl).toHaveBeenCalledExactlyOnceWith(value === 'DOCENTE' ? '/teacher-dashboard' : '/student-dashboard');
     expect(router.navigate).not.toHaveBeenCalled(); fixture.destroy();
   });
   it.each([{ role: 'DOCENTE', path: '/teacher-dashboard' }, { role: 'ESTUDIANTE', path: '/student-dashboard' }] as const)(
@@ -45,7 +45,7 @@ describe('landing after initial access', () => {
   it.each([
     [{ schoolAdministrator: true, teacher: false, student: false }, '/administracion-institucional'],
     [{ schoolAdministrator: false, teacher: true, student: false }, '/teacher-dashboard'],
-    [{ schoolAdministrator: false, teacher: false, student: true }, '/evaluaciones-institucionales'],
+    [{ schoolAdministrator: false, teacher: false, student: true }, '/student-dashboard'],
     [{ schoolAdministrator: false, teacher: false, student: false }, '/forbidden'],
   ] as const)('routes a native account using server roles %j', (roles, destination) => {
     role = 'INSTITUCIONAL';

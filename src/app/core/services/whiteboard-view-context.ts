@@ -1,4 +1,6 @@
 import { Injectable, inject } from '@angular/core';
+import { InstitutionContextService } from './institution-context.service';
+import { StudentScopeService } from './student-scope.service';
 import { TeacherScopeService } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 
@@ -30,20 +32,20 @@ export class WhiteboardViewContext {
 }
 
 /**
- * Contexto de pizarra de las pantallas docentes originales en una instalación institucional: cada llamada usa la
- * sección elegida en ese momento en el selector Colegio → Sección.
+ * Contexto de pizarra de las pantallas originales (docente o estudiante) en una instalación institucional: cada
+ * llamada usa la sección elegida en ese momento en el selector Colegio → Sección.
  */
 @Injectable()
 export class ActiveSectionWhiteboardContext extends WhiteboardViewContext {
-  private readonly teacherScope = inject(TeacherScopeService);
+  private readonly context = inject(InstitutionContextService);
 
   override get path(): string {
-    const scope = this.teacherScope.current();
+    const scope = this.context.section();
     return `/institutions/${scope?.institutionId ?? 0}/classes/${scope?.classId ?? 0}/whiteboards/v1`;
   }
 
   override connectHeader(id: number, role: 'teacher' | 'student'): string {
-    const scope = this.teacherScope.current();
+    const scope = this.context.section();
     return `${scope?.institutionId ?? 0}/${scope?.classId ?? 0}/${id}/${role}`;
   }
 }
@@ -52,4 +54,14 @@ export class ActiveSectionWhiteboardContext extends WhiteboardViewContext {
 export function activeSectionBoardContext(): WhiteboardViewContext | null {
   return inject(TeacherScopeService).teacherMode ? new ActiveSectionWhiteboardContext()
     : inject(WhiteboardViewContext, { optional: true, skipSelf: true });
+}
+
+/**
+ * Pantallas del estudiante: dentro de una vista que ya eligió su sección se usa ese contexto; en el panel
+ * institucional del estudiante, la sección activa; fuera de él, las rutas heredadas.
+ */
+export function studentBoardContext(): WhiteboardViewContext | null {
+  const parent = inject(WhiteboardViewContext, { optional: true, skipSelf: true });
+  if (parent) return parent;
+  return inject(StudentScopeService).studentMode ? new ActiveSectionWhiteboardContext() : null;
 }

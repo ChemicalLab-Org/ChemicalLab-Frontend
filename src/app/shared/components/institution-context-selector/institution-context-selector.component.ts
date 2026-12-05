@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input } from '@angular/core';
 import { InstitutionContextService, SchoolStatus } from '../../../core/services/institution-context.service';
 
 /**
@@ -57,14 +57,15 @@ import { InstitutionContextService, SchoolStatus } from '../../../core/services/
       @if (context.revoked()) { <p class="context-message alert alert-warning" role="alert">{{ context.revoked() }}</p> }
       @if (context.schoolNotice()) { <p class="context-message alert alert-warning" role="alert">{{ context.schoolNotice() }}</p> }
       @if (context.loaded() && !context.error() && (!schools.length || (school?.status === 'ACTIVE' && !school?.sections?.length))) {
-        <p class="context-message">{{ anySection() ? 'No tienes secciones asignadas en este colegio.' : emptyMessage }}</p>
+        <p class="context-message">{{ anySection() ? 'No tienes secciones asignadas en este colegio.' : emptyMessage() }}</p>
       }
     </header>
   `,
 })
 export class InstitutionContextSelectorComponent {
   readonly context = inject(InstitutionContextService);
-  readonly emptyMessage = 'Todavía no tienes secciones asignadas. Solicita una asignación a la administración de tu colegio.';
+  /** Aviso cuando la cuenta no tiene ninguna sección en el rol del panel. */
+  readonly emptyMessage = input('Todavía no tienes secciones asignadas. Solicita una asignación a la administración de tu colegio.');
 
   anySection(): boolean {
     return this.context.schools().some(item => item.sections.length > 0);

@@ -1,3 +1,5 @@
+import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
+import { WhiteboardViewContext, studentBoardContext } from '../../../core/services/whiteboard-view-context';
 import { fileDownloadName } from '../../../shared/utils/safe-file.util';
 import {
   Component,
@@ -33,7 +35,8 @@ import { ApiError, WhiteboardStudentSessionResponse } from '../../../shared/mode
 @Component({
   selector: 'app-student-whiteboard-record',
   standalone: true,
-  imports: [SidebarComponent],
+  providers: [{ provide: WhiteboardViewContext, useFactory: studentBoardContext }, StudentWhiteboardService],
+  imports: [SidebarComponent, StudentScopeComponent],
   styleUrls: ['./student-whiteboard-record.component.scss'],
   template: `
     <div class="layout">
@@ -48,6 +51,7 @@ import { ApiError, WhiteboardStudentSessionResponse } from '../../../shared/mode
       }
 
       <main class="main">
+        @if (!embeddedBoardId()) { <app-student-scope (changed)="goToList()" /> }
         <button type="button" class="back-link" (click)="goToList()">
           <span class="material-icons">arrow_back</span> Volver al historial
         </button>

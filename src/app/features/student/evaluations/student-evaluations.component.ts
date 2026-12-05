@@ -11,6 +11,7 @@ import {
   SidebarNavItem,
 } from '../../../shared/components/sidebar/sidebar.component';
 import { EXAM_EXIT_ACTION, STUDENT_NAV_ITEMS, examNavItems } from '../../../shared/components/sidebar/student-nav';
+import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
 import {
   ApiError,
   AttemptEventType,
@@ -44,7 +45,7 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
 @Component({
   selector: 'app-student-evaluations',
   standalone: true,
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, StudentScopeComponent],
   styleUrls: ['./student-evaluations.component.scss'],
   template: `
     <div class="layout">
@@ -60,6 +61,7 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
       />
 
       <main class="main">
+        <app-student-scope (changed)="backToList()" />
         <!-- ════════════════════ VISTA: LISTA ════════════════════ -->
         @if (view() === 'list') {
           <header class="ev-header">

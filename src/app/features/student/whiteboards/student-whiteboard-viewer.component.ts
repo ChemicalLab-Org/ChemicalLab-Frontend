@@ -1,3 +1,5 @@
+import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
+import { WhiteboardViewContext, studentBoardContext } from '../../../core/services/whiteboard-view-context';
 import {
   Component,
   DestroyRef,
@@ -149,7 +151,10 @@ const UNDO_STACK_LIMIT = 80;
 @Component({
   selector: 'app-student-whiteboard-viewer',
   standalone: true,
-  imports: [SidebarComponent],
+  providers: [
+    { provide: WhiteboardViewContext, useFactory: studentBoardContext }, StudentWhiteboardService, StudentWhiteboardRealtimeService,
+  ],
+  imports: [SidebarComponent, StudentScopeComponent],
   styleUrls: ['./student-whiteboard-viewer.component.scss'],
   template: `
     <div class="layout" [class.layout--fullscreen]="fullscreen()">
@@ -164,6 +169,7 @@ const UNDO_STACK_LIMIT = 80;
       }
 
       <main class="main">
+        @if (!embeddedBoardId() && !fullscreen()) { <app-student-scope (changed)="goToList()" /> }
         @if (!fullscreen()) {
           <button type="button" class="back-link" (click)="goToList()">
             <span class="material-icons">arrow_back</span> Volver a la pizarra

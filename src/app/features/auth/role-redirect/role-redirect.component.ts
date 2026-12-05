@@ -33,7 +33,7 @@ export class RoleRedirectComponent implements OnInit {
         return;
       }
       if (role === 'ESTUDIANTE') {
-        void this.router.navigateByUrl('/evaluaciones-institucionales');
+        void this.router.navigateByUrl('/student-dashboard');
         return;
       }
       if (role === 'ADMINISTRADOR' || role === 'INSTITUCIONAL') {
@@ -42,7 +42,7 @@ export class RoleRedirectComponent implements OnInit {
         ).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
           next: roles => {
             const destination = role === 'ADMINISTRADOR' || roles.schoolAdministrator ? '/administracion-institucional' :
-              roles.teacher ? '/teacher-dashboard' : roles.student ? '/evaluaciones-institucionales' : '/forbidden';
+              roles.teacher ? '/teacher-dashboard' : roles.student ? '/student-dashboard' : '/forbidden';
             void this.router.navigateByUrl(destination);
           },
           error: () => { this.failed = true; },

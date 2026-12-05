@@ -9,6 +9,7 @@ import {
   SidebarNavItem,
 } from '../../../shared/components/sidebar/sidebar.component';
 import { STUDENT_NAV_ITEMS } from '../../../shared/components/sidebar/student-nav';
+import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
 import {
   StudentAttemptResultDetailResponse,
   StudentResultSummaryResponse,
@@ -30,7 +31,7 @@ const APPROVAL_PERCENTAGE = 60;
 @Component({
   selector: 'app-student-results',
   standalone: true,
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, StudentScopeComponent],
   styleUrls: ['./student-results.component.scss'],
   template: `
     <div class="layout">
@@ -43,6 +44,7 @@ const APPROVAL_PERCENTAGE = 60;
       />
 
       <main class="main">
+        <app-student-scope (changed)="backToList(); reload()" />
         <!-- ════════════════ LISTA ════════════════ -->
         @if (view() === 'list') {
           <header class="page-header">

@@ -3,8 +3,7 @@ import { inject } from '@angular/core';
 import { AuthService } from './core/services/auth.service';
 import { Routes } from '@angular/router';
 import { agreementsGuard, passwordChangeEntryGuard } from './core/guards/agreements.guard';
-import { institutionalContentGuard } from './core/guards/institutional-content.guard';
-import { institutionalWhiteboardGuard } from './core/guards/institutional-whiteboard.guard';
+import { institutionalStudentRedirect } from './core/guards/institutional-student-redirect.guard';
 import { authGuard, temporaryPasswordGuard, roleGuard, examActiveGuard } from './core/guards';
 import { LoginComponent } from './features/auth/login/login.component';
 import { AccessDeniedComponent } from './features/auth/access-denied/access-denied.component';
@@ -15,6 +14,7 @@ import type { TeacherDashboardComponent } from './features/teacher-dashboard/tea
 import { teacherAccessGuard } from './core/guards/teacher-access.guard';
 import { teacherRouteRedirect } from './core/guards/teacher-route-redirect.guard';
 import { teacherSectionReady } from './core/services/teacher-scope.service';
+import { studentAccessGuard, studentSectionReady } from './core/services/student-scope.service';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
 import { TeacherManagementComponent } from './features/admin/teachers/teacher-management.component';
 import { AdminUsersComponent } from './features/admin/users/admin-users.component';
@@ -113,7 +113,7 @@ export const routes: Routes = [
   {
     path: 'student-dashboard',
     component: StudentDashboardComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   ...teacherRoutes,
@@ -246,13 +246,13 @@ export const routes: Routes = [
   {
     path: 'concepts',
     component: ConceptsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, institutionalContentGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   {
     path: 'evaluations',
     loadComponent: () => import('./features/student/evaluations/student-evaluations.component').then(m => m.StudentEvaluationsComponent),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   {
@@ -263,7 +263,7 @@ export const routes: Routes = [
       import('./features/student/evaluations/student-results.component').then(
         (m) => m.StudentResultsComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   {
@@ -275,7 +275,7 @@ export const routes: Routes = [
       import('./features/student/whiteboards/student-whiteboards.component').then(
         (m) => m.StudentWhiteboardsComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, institutionalWhiteboardGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   {
@@ -284,7 +284,7 @@ export const routes: Routes = [
       import('./features/student/whiteboards/student-whiteboard-viewer.component').then(
         (m) => m.StudentWhiteboardViewerComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, institutionalWhiteboardGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
   {
@@ -293,7 +293,7 @@ export const routes: Routes = [
       import('./features/student/whiteboards/student-whiteboard-record.component').then(
         (m) => m.StudentWhiteboardRecordComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, institutionalWhiteboardGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, studentAccessGuard, examActiveGuard, studentSectionReady],
     data: { roles: ['ESTUDIANTE'] },
   },
 
@@ -336,21 +336,23 @@ export const routes: Routes = [
     loadComponent: () => import('./features/institutional-evaluations/institutional-evaluations.component')
       .then(m => m.InstitutionalEvaluationsComponent),
     canDeactivate: [(component: InstitutionalEvaluationsComponent) => !inject(AuthService).isAuthenticated() || component.canLeaveAttempt()],
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
+    // El estudiante usa las pantallas originales de su panel: las rutas institucionales lo llevan a su equivalente.
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, institutionalStudentRedirect],
+    data: { studentRoute: '/evaluations' },
   },
   {
     path: 'contenidos-institucionales',
     loadComponent: () => import('./features/institutional-evaluations/institutional-evaluations.component')
       .then(m => m.InstitutionalEvaluationsComponent),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard],
-    data: { section: 'contents' },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, institutionalStudentRedirect],
+    data: { section: 'contents', studentRoute: '/concepts' },
   },
   {
     path: 'pizarras-institucionales',
     loadComponent: () => import('./features/institutional-evaluations/institutional-evaluations.component')
       .then(m => m.InstitutionalEvaluationsComponent),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard],
-    data: { section: 'boards' },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, institutionalStudentRedirect],
+    data: { section: 'boards', studentRoute: '/student/whiteboards' },
   },
   { path: '**', component: NotFoundComponent },
 ];
