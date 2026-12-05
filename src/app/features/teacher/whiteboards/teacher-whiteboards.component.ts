@@ -1,3 +1,5 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
+import { WhiteboardViewContext, activeSectionBoardContext } from '../../../core/services/whiteboard-view-context';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -39,7 +41,8 @@ interface SectionOption {
 @Component({
   selector: 'app-teacher-whiteboards',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent],
+  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
+  providers: [{ provide: WhiteboardViewContext, useFactory: activeSectionBoardContext }, TeacherWhiteboardService],
   styleUrls: ['./teacher-whiteboards.component.scss'],
   template: `
     <div class="layout">
@@ -52,6 +55,7 @@ interface SectionOption {
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="reloadScope()" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Pizarra interactiva</h1>
@@ -332,6 +336,10 @@ export class TeacherWhiteboardsComponent {
     });
   }
 
+  reloadScope(): void {
+    this.loadSectionOptions();
+    this.changePage(0);
+  }
   changePage(page:number):void {this.page.set(page);this.loadSessions();}
   loadSessions(): void {
     this.loading.set(true);

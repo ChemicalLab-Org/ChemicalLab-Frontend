@@ -14,6 +14,7 @@ import type { InstitutionalEvaluationsComponent } from './features/institutional
 import type { TeacherDashboardComponent } from './features/teacher-dashboard/teacher-dashboard.component';
 import { teacherAccessGuard } from './core/guards/teacher-access.guard';
 import { teacherRouteRedirect } from './core/guards/teacher-route-redirect.guard';
+import { teacherSectionReady } from './core/services/teacher-scope.service';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
 import { TeacherStudentsComponent } from './features/teacher/students/teacher-students.component';
 import { TeacherPasswordsComponent } from './features/teacher/passwords/teacher-passwords.component';
@@ -41,12 +42,12 @@ const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dash
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined],
-  ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
+  ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'],
   ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
   path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
-  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
+  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
 
@@ -127,22 +128,23 @@ export const routes: Routes = [
   { path: 'docencia/estudiantes', redirectTo: 'teacher/students', pathMatch: 'full' },
   { path: 'docencia/contrasenas', redirectTo: 'teacher/passwords', pathMatch: 'full' },
   { path: 'docencia/contenidos', redirectTo: 'teacher/concepts', pathMatch: 'full' },
+  { path: 'docencia/pizarras', redirectTo: 'teacher/whiteboards', pathMatch: 'full' },
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/passwords',
     component: TeacherPasswordsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/concepts',
     component: TeacherConceptsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
@@ -165,8 +167,7 @@ export const routes: Routes = [
       import('./features/teacher/whiteboards/teacher-whiteboards.component').then(
         (m) => m.TeacherWhiteboardsComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard, institutionalWhiteboardGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/whiteboards/:id',
@@ -174,8 +175,7 @@ export const routes: Routes = [
       import('./features/teacher/whiteboards/teacher-whiteboard-editor.component').then(
         (m) => m.TeacherWhiteboardEditorComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalWhiteboardGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/results/:evaluationId',

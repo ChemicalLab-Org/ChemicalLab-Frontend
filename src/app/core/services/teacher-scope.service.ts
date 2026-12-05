@@ -1,6 +1,7 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, computed, inject } from '@angular/core';
+import { CanActivateFn } from '@angular/router';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, filter, switchMap, take } from 'rxjs';
+import { Observable, filter, map, switchMap, take } from 'rxjs';
 import { ClassChoice, InstitutionalCatalogApi } from '../../features/institutional-evaluations/catalog-api';
 import { AuthService } from './auth.service';
 import { InstitutionContextService, teacherSchoolStates } from './institution-context.service';
@@ -65,3 +66,15 @@ export function sectionGroup(scope: ClassChoice): { grade: string; section: stri
   const match = /^\s*(\d+)\D*?([A-Za-zÑñ])\s*$/.exec(scope.className);
   return match ? { grade: match[1], section: match[2].toUpperCase() } : { grade: scope.className, section: '' };
 }
+
+/**
+ * Antes de abrir una pantalla docente institucional espera a que el selector resuelva colegio y sección,
+ * para que sus primeras consultas ya usen la sección activa.
+ */
+export const teacherSectionReady: CanActivateFn = () => {
+  const scope = inject(TeacherScopeService);
+  if (!scope.teacherMode) return true;
+  if (!scope.context.active) scope.start();
+  const settled = computed(() => scope.context.loaded() || !!scope.context.error());
+  return toObservable(settled, { injector: inject(Injector) }).pipe(filter(Boolean), take(1), map(() => true));
+};
