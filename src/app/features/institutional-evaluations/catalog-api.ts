@@ -105,6 +105,8 @@ export interface Review {
   status: string;
   finalScore: number | null;
   gradeClosed: boolean;
+  overallFeedback?: string | null;
+  adjustments?: { id: number; amount: number; reason: string; active: boolean }[];
   openAnswers: {
     answerId: number;
     questionText: string;

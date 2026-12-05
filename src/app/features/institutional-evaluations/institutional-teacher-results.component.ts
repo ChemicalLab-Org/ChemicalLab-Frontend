@@ -18,6 +18,9 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   readonly selectedAttempt = signal<AttemptRow | null>(null);
   readonly review = signal<Review | null>(null);
   gradeFields: Record<number, { score: number | null; feedback: string }> = {};
+  overallFeedback = '';
+  adjustmentAmount: number | null = null;
+  adjustmentReason = '';
 
   readonly groups = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
@@ -53,7 +56,8 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   }
 
   hasPendingEdits(): boolean {
-    return this.busy() || !!this.review()?.openAnswers.some(answer => {
+    return this.busy() || this.adjustmentAmount !== null || !!this.adjustmentReason ||
+      this.overallFeedback !== (this.review()?.overallFeedback ?? '') || !!this.review()?.openAnswers.some(answer => {
       const fields = this.gradeFields[answer.answerId];
       return fields.score !== answer.pointsAwarded || fields.feedback !== (answer.teacherFeedback ?? '');
     });
@@ -69,6 +73,26 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
     this.run(this.api.command<AttemptReceipt>('POST', this.reviewUrl(row) + '/close'), () => this.loadReview(row));
   }
 
+  saveFeedback(row: AttemptRow): void {
+    this.run(this.api.command('POST', this.reviewUrl(row) + '/feedback',
+      { overallFeedback: this.overallFeedback.trim() || null }), () => this.loadReview(row, 'feedback'));
+  }
+
+  addAdjustment(row: AttemptRow): void {
+    if (!this.adjustmentAmount || !this.adjustmentReason.trim()) return;
+    this.run(this.api.command('POST', this.reviewUrl(row) + '/adjustments',
+      { amount: this.adjustmentAmount, reason: this.adjustmentReason.trim() }), () => {
+      this.adjustmentAmount = null;
+      this.adjustmentReason = '';
+      this.loadReview(row);
+    });
+  }
+
+  voidAdjustment(row: AttemptRow, id: number): void {
+    if (!globalThis.confirm('¿Anular este ajuste de nota?')) return;
+    this.run(this.api.command('POST', this.reviewUrl(row) + `/adjustments/${id}/void`), () => this.loadReview(row));
+  }
+
   statusLabel(row: AttemptRow): string {
     if (row.gradeClosed) return 'Calificación cerrada';
     if (row.status === 'GRADED') return 'Por cerrar';
@@ -80,7 +104,7 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
     this.attempts.set(null);
   }
 
-  private loadReview(row: AttemptRow, savedAnswer?: number): void {
+  private loadReview(row: AttemptRow, saved?: number | 'feedback'): void {
     this.run(this.api.read<Review>(this.reviewUrl(row)), review => {
       const previous = this.review();
       const fields = this.gradeFields;
@@ -89,9 +113,12 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
         const current = fields[answer.answerId];
         const modified = before && current &&
           (current.score !== before.pointsAwarded || current.feedback !== (before.teacherFeedback ?? ''));
-        return [answer.answerId, !review.gradeClosed && answer.answerId !== savedAnswer && modified
+        return [answer.answerId, !review.gradeClosed && answer.answerId !== saved && modified
           ? current : { score: answer.pointsAwarded, feedback: answer.teacherFeedback ?? '' }];
       }));
+      if (review.gradeClosed || saved === 'feedback' || this.overallFeedback === (previous?.overallFeedback ?? '')) {
+        this.overallFeedback = review.overallFeedback ?? '';
+      }
       this.review.set(review);
       this.attempts.update(page => page && ({
         ...page,
@@ -109,5 +136,8 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
     this.selectedAttempt.set(null);
     this.review.set(null);
     this.gradeFields = {};
+    this.overallFeedback = '';
+    this.adjustmentAmount = null;
+    this.adjustmentReason = '';
   }
 }
