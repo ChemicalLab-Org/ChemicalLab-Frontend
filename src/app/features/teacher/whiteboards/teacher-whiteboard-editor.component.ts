@@ -1,4 +1,6 @@
 import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
+import { TeacherScopeService, sectionGroup } from '../../../core/services/teacher-scope.service';
+import { groupLabel } from '../../../shared/pipes/grade-label.pipe';
 import { WhiteboardViewContext, activeSectionBoardContext } from '../../../core/services/whiteboard-view-context';
 import {
   Component,
@@ -183,7 +185,7 @@ const UNDO_STACK_LIMIT = 80;
                     <span class="status-dot"></span>{{ statusLabel(s.status) }}
                   </span>
                   <span class="meta-chip">
-                    <span class="material-icons">school</span>{{ s.grade ? s.grade + '° · ' : '' }}{{ s.section }}
+                    <span class="material-icons">school</span>{{ boardGroup(s) }}
                   </span>
                   @if (!isClosed()) {
                     <span class="conn" [class]="connClass()">
@@ -209,7 +211,7 @@ const UNDO_STACK_LIMIT = 80;
                 <h2 class="card-title">Registro de la sesión</h2>
                 <dl class="closed-meta__list">
                   <div><dt>Estado</dt><dd>Finalizada</dd></div>
-                  <div><dt>Grado / sección</dt><dd>{{ s.grade ? s.grade + '° · ' : '' }}{{ s.section }}</dd></div>
+                  <div><dt>Grado / sección</dt><dd>{{ boardGroup(s) }}</dd></div>
                   <div><dt>Docente</dt><dd>{{ s.teacherName }}</dd></div>
                   <div><dt>Creada</dt><dd>{{ formatDate(s.createdAt) }}</dd></div>
                   <div><dt>Finalizada</dt><dd>{{ formatDate(s.closedAt) }}</dd></div>
@@ -900,6 +902,14 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
   readonly embeddedBoardId = input<number>();
   /** Pizarra institucional (de la sección activa o de una vista embebida): sincroniza por operaciones. */
   private readonly institutional = !!inject(WhiteboardViewContext, { optional: true });
+  private readonly teacherScope = inject(TeacherScopeService);
+
+  /** Grado y sección de la pizarra; en la instalación institucional, los de la sección activa ("2.º · A"). */
+  boardGroup(board: { grade: string; section: string }): string {
+    const active = this.teacherScope.teacherMode ? this.teacherScope.current() : null;
+    const group = active ? sectionGroup(active) : board;
+    return groupLabel(group.grade, group.section, ' · ');
+  }
   readonly backToScope = output<void>();
   private sessionId = 0;
   private ctx: CanvasRenderingContext2D | null = null;

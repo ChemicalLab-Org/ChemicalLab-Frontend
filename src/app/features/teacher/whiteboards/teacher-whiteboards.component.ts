@@ -1,4 +1,6 @@
 import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
+import { TeacherScopeService, sectionGroup } from '../../../core/services/teacher-scope.service';
+import { groupLabel } from '../../../shared/pipes/grade-label.pipe';
 import { WhiteboardViewContext, activeSectionBoardContext } from '../../../core/services/whiteboard-view-context';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { Component, computed, inject, signal } from '@angular/core';
@@ -123,7 +125,7 @@ interface SectionOption {
 
                 <div class="session-card__meta">
                   <span class="meta-chip">
-                    <span class="material-icons">school</span>{{ s.grade }}° · {{ s.section }}
+                    <span class="material-icons">school</span>{{ boardGroup(s) }}
                   </span>
                   <span class="meta-chip">
                     <span class="material-icons">group</span>{{ s.participantCount }}
@@ -213,6 +215,9 @@ interface SectionOption {
               }
             </div>
 
+            @if (institutional) {
+              <p class="form-hint">Sección: {{ scope.currentName() || '—' }}</p>
+            } @else {
             <div class="form-group form-group--full">
               <label class="form-label" for="wb-section">Sección</label>
               <select
@@ -235,6 +240,7 @@ interface SectionOption {
                 <span class="form-hint">Solo puedes crear sesiones para tus secciones con alumnos.</span>
               }
             </div>
+            }
 
             <div class="form-group form-group--full">
               <label class="form-label" for="wb-desc">Descripción (opcional)</label>
@@ -265,7 +271,7 @@ interface SectionOption {
               <button
                 type="submit"
                 class="btn btn-primary"
-                [disabled]="saving() || sectionOptions().length === 0"
+                [disabled]="saving() || !form.controls['name'].value?.trim() || (!institutional && sectionOptions().length === 0)"
               >
                 {{ saving() ? 'Creando…' : 'Crear y entrar' }}
               </button>
@@ -284,6 +290,9 @@ export class TeacherWhiteboardsComponent {
   private readonly fb = inject(FormBuilder);
 
   readonly navItems: readonly SidebarNavItem[] = TEACHER_NAV_ITEMS;
+  readonly scope = inject(TeacherScopeService);
+  /** Instalación institucional: la pizarra se crea y se lista para la sección activa del selector. */
+  readonly institutional = this.scope.teacherMode;
   readonly userRole = 'Docente';
 
   /** Secciones reales del docente (derivadas de sus estudiantes), fuente del selector de creación. */
@@ -321,7 +330,14 @@ export class TeacherWhiteboardsComponent {
 
   constructor() {
     this.loadSessions();
-    this.loadSectionOptions();
+    if (!this.institutional) this.loadSectionOptions();
+  }
+
+  /** Grado y sección de la pizarra; en la instalación institucional, los de la sección activa ("2.º · A"). */
+  boardGroup(board: { grade: string; section: string }): string {
+    const active = this.institutional ? this.scope.current() : null;
+    const group = active ? sectionGroup(active) : board;
+    return groupLabel(group.grade, group.section, ' · ');
   }
 
   /** Carga las secciones reales del docente desde sus estudiantes registrados (dedup + orden). */
@@ -337,7 +353,7 @@ export class TeacherWhiteboardsComponent {
   }
 
   reloadScope(): void {
-    this.loadSectionOptions();
+    if (!this.institutional) this.loadSectionOptions();
     this.changePage(0);
   }
   changePage(page:number):void {this.page.set(page);this.loadSessions();}
@@ -383,7 +399,7 @@ export class TeacherWhiteboardsComponent {
     this.formError.set(null);
     this.form.reset({
       name: '',
-      sectionKey: this.sectionOptions()[0]?.key ?? '',
+      sectionKey: this.institutional ? 'active' : this.sectionOptions()[0]?.key ?? '',
       description: '',
     });
     this.formOpen.set(true);
@@ -412,7 +428,13 @@ export class TeacherWhiteboardsComponent {
 
     const raw = this.form.getRawValue();
     // Solo se permite crear sesiones para una sección real del docente (con alumnos registrados).
-    const selected = this.sectionOptions().find((option) => option.key === raw.sectionKey);
+    const active = this.institutional ? this.scope.current() : null;
+    if (this.institutional && !active) {
+      this.formError.set('Elige una sección en el selector de arriba para crear la sesión.');
+      return;
+    }
+    const selected = active ? sectionGroup(active)
+      : this.sectionOptions().find((option) => option.key === raw.sectionKey);
     if (!selected) {
       this.formError.set('Selecciona una de tus secciones con estudiantes registrados.');
       return;
@@ -550,7 +572,7 @@ function buildSectionOptions(
       continue;
     }
     const key = `${grade}|${section}`;
-    sections.set(key, { key, grade, section, label: `${grade}° ${section}` });
+    sections.set(key, { key, grade, section, label: groupLabel(grade, section) });
   }
   return [...sections.values()].sort(
     (a, b) => Number(a.grade) - Number(b.grade) || a.section.localeCompare(b.section, 'es')

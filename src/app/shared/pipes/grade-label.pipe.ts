@@ -7,8 +7,8 @@ export function gradeLabel(grade: string | number | null | undefined): string {
 }
 
 /** Grado y sección juntos ("2.º A"); solo la sección si no hay grado. */
-export function groupLabel(grade: string | number | null | undefined, section: string | null | undefined): string {
-  return [gradeLabel(grade), section ?? ''].filter(Boolean).join(' ');
+export function groupLabel(grade: string | number | null | undefined, section: string | null | undefined, separator = ' '): string {
+  return [gradeLabel(grade), section ?? ''].filter(Boolean).join(separator);
 }
 
 @Pipe({ name: 'gradeLabel' })
