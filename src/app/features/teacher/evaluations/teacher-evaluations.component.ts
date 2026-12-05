@@ -1,3 +1,4 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { academicDate } from '../../../shared/utils/academic-time.util';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -51,7 +52,7 @@ interface SectionOption {
 @Component({
   selector: 'app-teacher-evaluations',
   standalone: true,
-  imports: [ReactiveFormsModule, SidebarComponent],
+  imports: [ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-evaluations.component.scss'],
   template: `
     <div class="layout">
@@ -64,6 +65,7 @@ interface SectionOption {
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="reloadScope()" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Evaluaciones</h1>
@@ -1022,6 +1024,15 @@ export class TeacherEvaluationsComponent {
   // ===========================================================================
   // Carga de datos
   // ===========================================================================
+
+  reloadScope(): void {
+    this.detailEvaluation.set(null);
+    this.assignTarget.set(null);
+    this.publishTarget.set(null);
+    this.archiveTarget.set(null);
+    this.loadEvaluations();
+    this.loadGradeSectionOptions();
+  }
 
   loadEvaluations(): void {
     this.loading.set(true);

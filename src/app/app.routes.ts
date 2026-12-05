@@ -42,7 +42,7 @@ const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dash
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined],
-  ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'],
+  ['docencia/resultados', 'results'],
   ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
@@ -129,6 +129,7 @@ export const routes: Routes = [
   { path: 'docencia/contrasenas', redirectTo: 'teacher/passwords', pathMatch: 'full' },
   { path: 'docencia/contenidos', redirectTo: 'teacher/concepts', pathMatch: 'full' },
   { path: 'docencia/pizarras', redirectTo: 'teacher/whiteboards', pathMatch: 'full' },
+  { path: 'docencia/evaluaciones', redirectTo: 'teacher/evaluations', pathMatch: 'full' },
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
@@ -150,8 +151,7 @@ export const routes: Routes = [
   {
     path: 'teacher/evaluations',
     component: TeacherEvaluationsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/results',

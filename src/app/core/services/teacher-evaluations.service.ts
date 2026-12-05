@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { InstitutionalEvaluationsAdapter } from './institutional-evaluations.adapter';
+import { TeacherScopeService } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 import {
   AssignEvaluationRequest,
@@ -32,20 +34,25 @@ import {
 @Injectable({ providedIn: 'root' })
 export class TeacherEvaluationsService {
   private readonly http = inject(HttpClient);
+  private readonly scope = inject(TeacherScopeService);
+  private readonly institutional = inject(InstitutionalEvaluationsAdapter);
   private readonly baseUrl = `${environment.apiUrl}/evaluations/teacher`;
 
   /** Lista las evaluaciones del docente autenticado. */
   listTeacherEvaluations(): Observable<EvaluationResponse[]> {
+    if (this.scope.teacherMode) return this.institutional.list();
     return this.http.get<EvaluationResponse[]>(this.baseUrl);
   }
 
   /** Obtiene el detalle completo de una evaluación propia (preguntas y asignaciones). */
   getTeacherEvaluation(evaluationId: number): Observable<EvaluationDetailResponse> {
+    if (this.scope.teacherMode) return this.institutional.get(evaluationId);
     return this.http.get<EvaluationDetailResponse>(`${this.baseUrl}/${evaluationId}`);
   }
 
   /** Crea una nueva evaluación (queda en estado DRAFT). */
   createEvaluation(request: CreateEvaluationRequest): Observable<EvaluationResponse> {
+    if (this.scope.teacherMode) return this.institutional.create(request);
     return this.http.post<EvaluationResponse>(this.baseUrl, request);
   }
 
@@ -54,6 +61,7 @@ export class TeacherEvaluationsService {
     evaluationId: number,
     request: UpdateEvaluationRequest
   ): Observable<EvaluationResponse> {
+    if (this.scope.teacherMode) return this.institutional.update(evaluationId, request);
     return this.http.put<EvaluationResponse>(`${this.baseUrl}/${evaluationId}`, request);
   }
 
@@ -62,6 +70,7 @@ export class TeacherEvaluationsService {
     evaluationId: number,
     request: CreateQuestionRequest
   ): Observable<QuestionResponse> {
+    if (this.scope.teacherMode) return this.institutional.addQuestion(evaluationId, request);
     return this.http.post<QuestionResponse>(
       `${this.baseUrl}/${evaluationId}/questions`,
       request
@@ -74,6 +83,7 @@ export class TeacherEvaluationsService {
     questionId: number,
     request: UpdateQuestionRequest
   ): Observable<QuestionResponse> {
+    if (this.scope.teacherMode) return this.institutional.updateQuestion(evaluationId, questionId, request);
     return this.http.put<QuestionResponse>(
       `${this.baseUrl}/${evaluationId}/questions/${questionId}`,
       request
@@ -85,6 +95,7 @@ export class TeacherEvaluationsService {
     evaluationId: number,
     questionId: number
   ): Observable<QuestionResponse> {
+    if (this.scope.teacherMode) return this.institutional.deactivateQuestion(evaluationId, questionId);
     return this.http.patch<QuestionResponse>(
       `${this.baseUrl}/${evaluationId}/questions/${questionId}/deactivate`,
       {}
@@ -93,6 +104,7 @@ export class TeacherEvaluationsService {
 
   /** Publica una evaluación (DRAFT → PUBLISHED). Devuelve el detalle actualizado. */
   publishEvaluation(evaluationId: number): Observable<EvaluationDetailResponse> {
+    if (this.scope.teacherMode) return this.institutional.publish(evaluationId);
     return this.http.patch<EvaluationDetailResponse>(
       `${this.baseUrl}/${evaluationId}/publish`,
       {}
@@ -101,6 +113,7 @@ export class TeacherEvaluationsService {
 
   /** Archiva una evaluación (DRAFT o PUBLISHED → ARCHIVED). */
   archiveEvaluation(evaluationId: number): Observable<EvaluationResponse> {
+    if (this.scope.teacherMode) return this.institutional.archive(evaluationId);
     return this.http.patch<EvaluationResponse>(
       `${this.baseUrl}/${evaluationId}/archive`,
       {}
@@ -112,6 +125,7 @@ export class TeacherEvaluationsService {
     evaluationId: number,
     request: AssignEvaluationRequest
   ): Observable<EvaluationAssignmentResponse> {
+    if (this.scope.teacherMode) return this.institutional.assign(evaluationId, request);
     return this.http.post<EvaluationAssignmentResponse>(
       `${this.baseUrl}/${evaluationId}/assignments`,
       request
@@ -123,6 +137,7 @@ export class TeacherEvaluationsService {
     evaluationId: number,
     assignmentId: number
   ): Observable<EvaluationAssignmentResponse> {
+    if (this.scope.teacherMode) return this.institutional.withdraw(evaluationId, assignmentId);
     return this.http.patch<EvaluationAssignmentResponse>(
       `${this.baseUrl}/${evaluationId}/assignments/${assignmentId}/deactivate`,
       {}
