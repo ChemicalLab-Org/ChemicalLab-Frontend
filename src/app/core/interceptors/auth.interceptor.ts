@@ -4,12 +4,14 @@ import { inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 import { AuthService } from '../services/auth.service';
+import { TeacherScopeEvents } from '../services/teacher-scope-events.service';
 import { environment } from '../../../environments/environment';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const retry = inject(AuthRetryService);
+  const teacherScopes = inject(TeacherScopeEvents);
   if (!req.url.startsWith(`${environment.apiUrl}/`)) return next(req);
   const path = req.url.slice(environment.apiUrl.length).split('?')[0];
   const retryKey = authRetryKey(req.method, path, req.body);
@@ -31,6 +33,8 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
     // Login/logout own their errors. Ignore late errors from replaced/revoked tokens.
     if (!isLogin && !isLogout && !isSessionCheck && !isPublicAgreement && token && token === auth.getToken()
       && error instanceof HttpErrorResponse) {
+      const section = /^\/institutions\/(\d+)\/classes\/(\d+)\//.exec(path);
+      if (section && error.status === 403) teacherScopes.notify(section[1], section[2]);
       if (error.status === 401) {
         auth.clearLocalSession();
         if (!router.url.startsWith('/auth/login')) void router.navigateByUrl('/auth/login');

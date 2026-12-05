@@ -1,4 +1,6 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TeacherWhiteboardService } from '../../core/services/teacher-whiteboard.service';
 import { StudentWhiteboardService } from '../../core/services/student-whiteboard.service';
@@ -11,8 +13,17 @@ import { TeacherWhiteboardEditorComponent } from '../teacher/whiteboards/teacher
 import { StudentWhiteboardViewerComponent } from '../student/whiteboards/student-whiteboard-viewer.component';
 import { StudentWhiteboardRecordComponent } from '../student/whiteboards/student-whiteboard-record.component';
 import { ClassChoice, EvaluationView } from './catalog-api';
+import { TeacherScopeEvents } from '../../core/services/teacher-scope-events.service';
+import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
 
-interface BoardRow { id: number; name: string; status: WhiteboardSessionStatus }
+interface BoardRow {
+  id: number;
+  name: string;
+  status: WhiteboardSessionStatus;
+  description?: string | null;
+  participantCount?: number;
+  createdAt?: string;
+}
 
 @Component({
   selector: 'app-institutional-whiteboards-scope',
@@ -20,9 +31,10 @@ interface BoardRow { id: number; name: string; status: WhiteboardSessionStatus }
     WhiteboardViewContext, TeacherWhiteboardService, StudentWhiteboardService,
     TeacherWhiteboardRealtimeService, StudentWhiteboardRealtimeService,
   ],
-  imports: [FormsModule, TeacherWhiteboardEditorComponent, StudentWhiteboardViewerComponent, StudentWhiteboardRecordComponent],
+  imports: [FormsModule, DatePipe, TeacherDialogDirective,
+    TeacherWhiteboardEditorComponent, StudentWhiteboardViewerComponent, StudentWhiteboardRecordComponent],
   templateUrl: './institutional-whiteboards-scope.component.html',
-  styleUrl: './institutional-evaluations.scss',
+  styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
 export class InstitutionalWhiteboardsScopeComponent extends EvaluationView implements OnInit {
   readonly scope = input.required<ClassChoice>();
@@ -32,6 +44,10 @@ export class InstitutionalWhiteboardsScopeComponent extends EvaluationView imple
   readonly history = signal(false);
   readonly selected = computed(() => this.openBoard() ? [this.openBoard()!] : []);
   readonly creating = signal(false);
+  readonly statusFilter = signal('');
+  readonly filtered = computed(() => (this.boards()?.content ?? []).filter(board =>
+    !this.statusFilter() || board.status === this.statusFilter(),
+  ));
   readonly status: Record<WhiteboardSessionStatus, string> = {
     ACTIVE: 'Activa', PAUSED: 'Pausada', CLOSED: 'Finalizada',
   };
@@ -40,9 +56,18 @@ export class InstitutionalWhiteboardsScopeComponent extends EvaluationView imple
   private readonly context = inject(WhiteboardViewContext);
   private readonly teacherApi = inject(TeacherWhiteboardService);
   private readonly studentApi = inject(StudentWhiteboardService);
+  private readonly realtime = inject(TeacherWhiteboardRealtimeService);
+  private readonly events = inject(TeacherScopeEvents);
+  private readonly lifetime = inject(DestroyRef);
 
   ngOnInit(): void {
     this.context.select(this.scope());
+    if (this.teacher()) {
+      this.realtime.accessLost.pipe(takeUntilDestroyed(this.lifetime)).subscribe(() => {
+        const scope = this.scope();
+        this.events.notify(scope.institutionId, scope.classId);
+      });
+    }
     this.load();
   }
 
@@ -59,12 +84,30 @@ export class InstitutionalWhiteboardsScopeComponent extends EvaluationView imple
   }
 
   create(): void {
+    if (!this.title.trim() || this.busy()) return;
     this.run(this.teacherApi.createSession({ name: this.title.trim(), description: this.description.trim(), grade: '', section: '' }), board => {
       this.title = '';
       this.description = '';
       this.creating.set(false);
       this.openBoard.set(board);
     });
+  }
+
+  closeCreate(): void {
+    if (this.busy()) return;
+    if ((this.title || this.description) && !globalThis.confirm('¿Descartar los cambios de la nueva pizarra?')) return;
+    this.creating.set(false);
+    this.title = '';
+    this.description = '';
+    this.error.set('');
+    this.retry.set(null);
+  }
+
+  togglePause(board: BoardRow): void {
+    const action = board.status === 'ACTIVE' ? this.teacherApi.pauseSession(board.id) : this.teacherApi.resumeSession(board.id);
+    this.run(action, updated => this.boards.update(page => page && ({
+      ...page, content: page.content.map(item => item.id === updated.id ? updated : item),
+    })));
   }
 
   back(): void {

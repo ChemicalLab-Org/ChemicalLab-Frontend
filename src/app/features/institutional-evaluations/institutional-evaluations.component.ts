@@ -61,7 +61,7 @@ import { InstitutionalWhiteboardsScopeComponent } from './institutional-whiteboa
         } @else if (isContent) {
           <app-institutional-contents-scope [scope]="contentScope(scope)" [teacher]="view() === 'teacher'" />
         } @else if (view() === 'teacher' && scope.teacher) {
-          <app-institutional-teacher [scope]="scope" />
+          <app-institutional-teacher [scope]="scope" [showReviewTab]="true" />
         } @else if (scope.student) {
           <app-institutional-student [scope]="scope" />
         }

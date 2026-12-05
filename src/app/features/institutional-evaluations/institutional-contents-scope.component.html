@@ -1,31 +1,53 @@
-<section aria-label="Contenidos de la clase">
+<div [class.teacher-workspace]="teacher()">
+<section aria-label="Contenidos de la sección">
   @if (teacher()) {
-    <h2>Biblioteca de contenidos</h2>
-    @if (scope().canCreate) {
-      <button type="button" [disabled]="busy()" (click)="newDraft()">Nuevo borrador</button>
+    <header class="page-header">
+      <div><h1 class="page-title">Contenidos</h1>
+        <p class="page-description">Crea y asigna contenidos de apoyo para tus estudiantes.</p></div>
+      @if (scope().canCreate) {
+        <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="newDraft()">
+          <span class="material-icons" aria-hidden="true">add</span> Nuevo contenido
+        </button>
+      }
+    </header>
+    <div class="workspace-filters">
+      <label>Buscar contenido<input class="input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
+        placeholder="Título o categoría"></label>
+      <label>Estado<select class="select" [ngModel]="revisionStatus()" (ngModelChange)="revisionStatus.set($event)">
+        <option value="">Todos</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option>
+      </select></label>
+    </div>
+    @if (!busy() && !error() && !filtered().length) {
+      <div class="empty-state">
+        <span class="material-icons empty-state__icon" aria-hidden="true">library_books</span>
+        <p class="empty-state__title">{{ search() || revisionStatus() ? 'No hay coincidencias entre los contenidos cargados.'
+          : 'Aún no hay contenidos disponibles en esta sección.' }}</p>
+      </div>
     }
-    @if (!busy() && !error() && !library().length) { <p>No hay revisiones disponibles.</p> }
-    <ul>
-      @for (row of library(); track row.revisionId) {
-        <li class="entry">
-          <strong>{{ row.title }}</strong>
-          <span>{{ row.category }} · Revisión {{ row.number }} · {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicada' }}</span>
+    <ul class="workspace-grid">
+      @for (row of filtered(); track row.revisionId) {
+        <li class="card workspace-card">
+          <div class="controls">
+            <span class="badge badge-neutral">{{ row.category }}</span>
+            <span class="badge" [class.badge-success]="row.status === 'PUBLISHED'" [class.badge-warning]="row.status === 'DRAFT'">
+              {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicado' }}</span>
+          </div>
+          <h2>{{ row.title }}</h2>
+          <p class="workspace-meta">Revisión {{ row.number }} @if (row.assigned) { · Asignado a esta sección }</p>
           <div class="controls">
             @if (row.canEdit || row.status === 'PUBLISHED') {
-              <button type="button" [disabled]="busy()" (click)="open(row)">Consultar revisión</button>
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="open(row)">
+                {{ row.status === 'DRAFT' ? 'Editar' : 'Ver contenido' }}
+              </button>
             }
             @if (row.status === 'DRAFT' && row.canPublish) {
-              <button type="button" [disabled]="busy() || hasUnsavedChanges(row)" (click)="transition(row, 'publish')">Publicar</button>
+              <button class="btn btn-primary btn-sm" type="button" [disabled]="busy() || hasUnsavedChanges(row)" (click)="transition(row, 'publish')">Publicar</button>
             }
             @if (row.status === 'PUBLISHED' && row.canEdit) {
-              <button type="button" [disabled]="busy() || hasSuccessor(row)" (click)="transition(row, 'successor')">Crear revisión siguiente</button>
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy() || hasSuccessor(row)" (click)="transition(row, 'successor')">Crear revisión siguiente</button>
             }
-            @if (row.status === 'PUBLISHED' && row.canAssign) {
-              @if (row.assigned) {
-                <span>Asignada a esta clase</span>
-              } @else {
-                <button type="button" [disabled]="busy()" (click)="transition(row, 'assign')">Asignar a esta clase</button>
-              }
+            @if (row.status === 'PUBLISHED' && row.canAssign && !row.assigned) {
+              <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="transition(row, 'assign')">Asignar a esta sección</button>
             }
           </div>
         </li>
@@ -47,15 +69,39 @@
   @if (cursor() !== null) {
     <button type="button" [disabled]="busy()" (click)="load(cursor()!)">Más contenidos</button>
   }
-  @if (busy()) { <p role="status">Procesando solicitud…</p> }
-  @if (error()) { <p role="alert">{{ error() }}</p> }
-  @if (retry(); as repeat) { <button type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button> }
-  @if (status()) { <p role="status">{{ status() }}</p> }
+  @if (!teacher() || (!editor() && !detail())) {
+    <ng-container [ngTemplateOutlet]="feedback" />
+  }
 </section>
 
+@if (teacher()) {
+  @if (editor() || detail()) {
+    <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="content-dialog-title"
+      [attr.data-unsaved]="hasPendingEdits()" (cancel)="$event.preventDefault(); dismiss()">
+      <header><h2 id="content-dialog-title">{{ editor() ? (detail() ? 'Editar contenido' : 'Nuevo contenido') : 'Detalle del contenido' }}</h2>
+        <button class="btn btn-ghost" type="button" aria-label="Cerrar" (click)="dismiss()" [disabled]="busy()">
+          <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <ng-container [ngTemplateOutlet]="feedback" />
+      <ng-container [ngTemplateOutlet]="contentDetail" />
+    </dialog>
+  }
+} @else {
+  <ng-container [ngTemplateOutlet]="contentDetail" />
+}
+</div>
+
+<ng-template #feedback>
+  @if (busy()) { <p role="status">Procesando solicitud…</p> }
+  @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+  @if (retry(); as repeat) { <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button> }
+  @if (status()) { <p role="status">{{ status() }}</p> }
+</ng-template>
+
+<ng-template #contentDetail>
 @if (editor(); as draft) {
   <section aria-label="Editor de borrador">
-    <h2>{{ detail() ? 'Editar borrador' : 'Nuevo borrador' }}</h2>
     <form (ngSubmit)="save()">
       <div class="controls">
         <label>Título <input required maxlength="150" name="title" [(ngModel)]="draft.title" /></label>
@@ -79,8 +125,8 @@
         <button type="button" [disabled]="busy() || draft.links.length >= 10" (click)="draft.links.push({ title: '', url: '' })">Añadir enlace</button>
       </fieldset>
       <div class="controls">
-        <button type="submit" [disabled]="busy()">Guardar borrador</button>
-        <button type="button" [disabled]="busy()" (click)="closeDetail()">Cerrar borrador</button>
+        <button class="btn btn-primary" type="submit" [disabled]="busy()">Guardar borrador</button>
+        <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="dismiss()">Cerrar borrador</button>
       </div>
     </form>
   </section>
@@ -149,8 +195,9 @@
         </button>
       </div>
       <p>PNG, JPG, PDF, PPT y PPTX de hasta 10 MiB.</p>
-    } @else {
+    } @else if (!teacher()) {
       <button type="button" [disabled]="busy()" (click)="closeDetail()">Cerrar contenido</button>
     }
   </section>
 }
+</ng-template>

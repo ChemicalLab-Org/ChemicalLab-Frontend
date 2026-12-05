@@ -1,11 +1,13 @@
-import { Component, DestroyRef, ElementRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, HostListener, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { EMPTY, Subject, catchError, expand, reduce, switchMap, tap } from 'rxjs';
+import { EMPTY, Subject, catchError, expand, map, of, reduce, switchMap, tap } from 'rxjs';
 import { ClassChoice, ClassSummary, InstitutionalCatalogApi } from '../institutional-evaluations/catalog-api';
 import { InstitutionalTeacherComponent } from '../institutional-evaluations/institutional-teacher.component';
+import { InstitutionalTeacherResultsComponent } from '../institutional-evaluations/institutional-teacher-results.component';
 import { InstitutionalContentsScopeComponent } from '../institutional-evaluations/institutional-contents-scope.component';
 import { InstitutionalWhiteboardsScopeComponent } from '../institutional-evaluations/institutional-whiteboards-scope.component';
-import { ContentChoice, InstitutionalContentApi } from '../institutional-evaluations/content-api';
+import { ContentChoice } from '../institutional-evaluations/content-api';
+import { TeacherScopeEvents } from '../../core/services/teacher-scope-events.service';
 import { TeacherClassRosterComponent } from './teacher-class-roster.component';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
@@ -36,7 +38,7 @@ interface ShortcutCard {
 @Component({
   selector: 'app-teacher-dashboard',
   standalone: true,
-  imports: [SidebarComponent, InstitutionalTeacherComponent, InstitutionalContentsScopeComponent,
+  imports: [SidebarComponent, InstitutionalTeacherComponent, InstitutionalTeacherResultsComponent, InstitutionalContentsScopeComponent,
     InstitutionalWhiteboardsScopeComponent, TeacherClassRosterComponent],
   styleUrls: ['./teacher-dashboard.component.scss'],
   template: `
@@ -52,28 +54,34 @@ interface ShortcutCard {
 
       <main class="main">
         @if (institutional) {
-          <div class="class-context">
-            @if (scope(); as selected) { <p>{{ selected.institutionName }}</p> }
+          <header class="class-context" aria-label="Colegio y sección">
+            @if (schoolName(); as school) {
+              <div class="context-field"><span>Colegio</span><strong>{{ school }}</strong></div>
+            }
             @if (classes().length > 1) {
-              <label>Sección
-                <select #selectedClass (change)="selectFromControl(selectedClass)">
+              <label class="context-field">Sección
+                <select class="select" #selectedClass (change)="selectFromControl(selectedClass)">
+                  @if (!scope()) { <option value="" selected disabled>Selecciona una sección</option> }
                   @for (item of classes(); track item.classId) {
                     <option [value]="item.classId" [selected]="item.classId === scope()?.classId">{{ item.className }}</option>
                   }
                 </select>
               </label>
-            } @else if (scope(); as selected) { <p>{{ selected.className }}</p> }
-            @if (loading()) { <p role="status">Cargando secciones…</p> }
+            } @else if (scope(); as selected) {
+              <div class="context-field"><span>Sección</span><strong>{{ selected.className }}</strong></div>
+            }
+            @if (loading() && !scope()) { <p class="context-message" role="status">Cargando secciones…</p> }
             @if (scopeError()) {
-              <p role="alert">{{ scopeError() }}</p>
+              <div class="context-message" role="alert">
+                {{ scopeError() }}
+                @if (canRetry()) { <button class="btn btn-secondary btn-sm" type="button" (click)="refresh()">Reintentar</button> }
+              </div>
             }
-            @if (!loading()) {
-              <button type="button" (click)="refresh()">Actualizar secciones</button>
+            @if (revoked()) { <p class="context-message alert alert-warning" role="alert">{{ revoked() }}</p> }
+            @if (!loading() && !scopeError() && !classes().length) {
+              <p class="context-message">Todavía no tienes secciones asignadas. Solicita una asignación a la administración de tu colegio.</p>
             }
-            @if (!loading() && !scopeError() && !scope()) {
-              <p>Todavía no tienes secciones asignadas. Consulta con la administración de tu colegio.</p>
-            }
-          </div>
+          </header>
         }
         @if (section && institutional) {
           @for (group of scopedView(); track group.institutionId + ':' + group.classId) {
@@ -86,10 +94,11 @@ interface ShortcutCard {
                 @case ('boards') {
                   @defer { <app-institutional-whiteboards-scope [scope]="group" [teacher]="true" /> }
                 }
-                @default {
-                  @defer {
-                    <app-institutional-teacher [scope]="group" [initialTab]="section === 'results' ? 'attempts' : 'revisions'" />
-                  }
+                @case ('evaluations') {
+                  @defer { <app-institutional-teacher [scope]="group" /> }
+                }
+                @case ('results') {
+                  @defer { <app-institutional-teacher-results [scope]="group" /> }
                 }
               }
             </section>
@@ -158,8 +167,8 @@ export class TeacherDashboardComponent {
   private readonly userManagementService = inject(UserManagementService);
   private readonly router = inject(Router);
 
-  private readonly contents = inject(InstitutionalContentApi);
   private readonly catalog = inject(InstitutionalCatalogApi);
+  private readonly events = inject(TeacherScopeEvents);
   private readonly destroyRef = inject(DestroyRef);
   private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly choose = new Subject<ClassChoice | null>();
@@ -169,7 +178,11 @@ export class TeacherDashboardComponent {
   readonly scopedView = computed(() => this.scope() ? [this.scope()!] : []);
   readonly classes = signal<ClassChoice[]>([]);
   readonly scopeError = signal('');
+  readonly schoolName = signal('');
+  readonly canRetry = signal(false);
+  readonly revoked = signal('');
   readonly loading = signal(false);
+  private checkAgain = false;
   readonly metricError = signal('');
   private readonly routes: Record<string, string> = {
     '/teacher/students': '/docencia/estudiantes', '/teacher/concepts': '/docencia/contenidos',
@@ -291,6 +304,10 @@ export class TeacherDashboardComponent {
       switchMap(scope => scope && !this.section ? this.catalog.rosterSummary(scope).pipe(
         catchError(() => { this.metricError.set('No se pudo cargar el resumen de la sección.'); return EMPTY; }),
       ) : EMPTY), takeUntilDestroyed(this.destroyRef)).subscribe(summary => this.classSummary.set(summary));
+    this.events.permissionsChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(key => {
+      const scope = this.scope();
+      if (scope && key === this.scopeKey(scope)) this.refresh(true);
+    });
     this.refresh();
   }
 
@@ -307,43 +324,65 @@ export class TeacherDashboardComponent {
 
   private get preference(): string { return `chemicallab.teacher.section.${this.authService.currentUser()?.userId}`; }
 
-  refresh(): void {
-    if (this.loading() || !this.canLeaveSection()) return;
-    this.setScope(null);
-    this.classes.set([]);
+  @HostListener('window:focus')
+  onFocus(): void {
+    if (this.institutional) this.refresh();
+  }
+
+  refresh(permissionChanged = false): void {
+    if (this.loading()) {
+      this.checkAgain ||= permissionChanged;
+      return;
+    }
     this.scopeError.set('');
+    this.canRetry.set(false);
     this.loading.set(true);
-    const choicesFor = (after = 0) => this.section === 'contents' ? this.contents.choices(after) : this.catalog.choices(after);
     this.catalog.teacherSchools().pipe(
-      switchMap(({ teacherSchools }) => {
-        if (teacherSchools > 1) {
-          this.loading.set(false);
-          this.scopeError.set('Esta cuenta tiene asignaciones en más de un colegio. Consulta con administración para revisar el acceso.');
-          return EMPTY;
-        }
-        return choicesFor().pipe(
-          expand(page => page.nextAfter === null ? EMPTY : choicesFor(page.nextAfter)),
+      switchMap(roles => {
+        const choices = roles.teacherSchools > 1 ? of([] as ClassChoice[]) : this.catalog.choices().pipe(
+          expand(page => page.nextAfter === null ? EMPTY : this.catalog.choices(page.nextAfter)),
           reduce((items, page) => items.concat(page.items.filter(item => item.teacher)), [] as ClassChoice[]),
         );
+        return choices.pipe(map(items => ({ roles, items })));
       }),
       takeUntilDestroyed(this.destroyRef),
     ).subscribe({
-      next: choices => {
-        this.loading.set(false);
-        const institutions = new Set(choices.map(item => item.institutionId));
-        if (institutions.size > 1) {
+      next: ({ roles, items }) => {
+        if (roles.teacherSchools > 1 || new Set(items.map(item => item.institutionId)).size > 1) {
+          this.applyChoices([], '');
           this.scopeError.set('Esta cuenta tiene asignaciones en más de un colegio. Consulta con administración para revisar el acceso.');
-          return;
+        } else {
+          this.applyChoices(items, roles.teacherSchoolName ?? items[0]?.institutionName ?? '');
         }
-        this.classes.set(choices);
-        const remembered = localStorage.getItem(this.preference);
-        this.setScope(choices.find(item => `${item.institutionId}:${item.classId}` === remembered) ?? choices[0] ?? null);
+        this.finishRefresh();
       },
       error: () => {
-        this.loading.set(false);
         this.scopeError.set('No se pudieron consultar tus secciones. Inténtalo de nuevo.');
+        this.canRetry.set(true);
+        this.finishRefresh();
       },
     });
+  }
+
+  private finishRefresh(): void {
+    this.loading.set(false);
+    if (this.checkAgain) {
+      this.checkAgain = false;
+      this.refresh();
+    }
+  }
+
+  private applyChoices(choices: ClassChoice[], school: string): void {
+    this.schoolName.set(school);
+    this.classes.set(choices);
+    const current = this.scope();
+    const remembered = localStorage.getItem(this.preference);
+    const selected = choices.find(item => this.scopeKey(item) === (current ? this.scopeKey(current) : remembered));
+    if (current && !selected) {
+      this.revoked.set(`Ya no tienes acceso a ${current.className}. Se retiró su contenido.`);
+      localStorage.removeItem(this.preference);
+    }
+    this.setScope(selected ?? (choices.length === 1 || !this.revoked() ? choices[0] : null) ?? null);
   }
 
   selectFromControl(control: HTMLSelectElement): void {
@@ -353,25 +392,32 @@ export class TeacherDashboardComponent {
       control.value = String(this.scope()?.classId ?? '');
       return;
     }
+    this.revoked.set('');
     this.setScope(target);
   }
 
   canLeaveSection(): boolean {
     if (!this.authService.isAuthenticated()) return true;
     const workspace = this.element.nativeElement.querySelector('.course-module');
-    const changes = workspace?.querySelector('form.ng-dirty, app-teacher-whiteboard-editor, app-teacher-class-roster code');
+    const changes = workspace?.querySelector(
+      'form.ng-dirty, [data-unsaved="true"], app-teacher-whiteboard-editor, app-teacher-class-roster code',
+    );
     const pendingFile = Array.from(workspace?.querySelectorAll<HTMLInputElement>('input[type=file]') ?? [])
       .some(input => !!input.files?.length);
     return (!changes && !pendingFile) || globalThis.confirm('¿Quieres salir de la sección? Guarda primero los cambios que quieras conservar.');
   }
 
-  contentScope(scope: ClassChoice): ContentChoice { return scope as ContentChoice; }
+  contentScope(scope: ClassChoice): ContentChoice { return { ...scope, canCreate: scope.teacher }; }
 
   private setScope(scope: ClassChoice | null): void {
+    const previous = this.scope();
     this.scope.set(scope);
-    if (scope) localStorage.setItem(this.preference, `${scope.institutionId}:${scope.classId}`);
+    if (previous && scope && this.scopeKey(previous) === this.scopeKey(scope)) return;
+    if (scope) localStorage.setItem(this.preference, this.scopeKey(scope));
     this.choose.next(scope);
   }
+
+  private scopeKey(scope: ClassChoice): string { return `${scope.institutionId}:${scope.classId}`; }
 
   private loadStudentCount(): void {
     const teacherUserId = this.authService.currentUser()?.userId;

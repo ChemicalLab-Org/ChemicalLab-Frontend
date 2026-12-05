@@ -34,6 +34,7 @@ export interface RevisionRow extends RevisionKey {
   canAssign: boolean;
 }
 export interface EnrollmentRow { enrollmentId: number; student: string; }
+export interface RosterStudent { enrollmentId: number; displayName: string; username: string; }
 export interface AttemptRow extends DeliveryKey {
   attemptId: number;
   title: string;
@@ -49,7 +50,9 @@ export interface DraftQuestion {
   points: number;
   order_index: number;
   required: boolean;
+  active?: boolean;
   expected_answer?: string;
+  explanation?: string;
 }
 export interface DraftOption {
   id: number;
@@ -57,9 +60,22 @@ export interface DraftOption {
   option_text: string;
   order_index: number;
   correct: boolean;
+  active?: boolean;
 }
 export interface DraftPayload {
-  resource: { title: string; max_attempts: number; question_display_mode: 'ALL_AT_ONCE' | 'ONE_BY_ONE' };
+  resource: {
+    title: string;
+    max_attempts: number;
+    question_display_mode: 'ALL_AT_ONCE' | 'ONE_BY_ONE';
+    topic?: string;
+    description?: string;
+    instructions?: string;
+    time_limit_minutes?: number | null;
+    randomize_questions?: boolean;
+    allow_chemical_calculator?: boolean;
+    allow_periodic_table?: boolean;
+    track_tab_exit?: boolean;
+  };
   questions: DraftQuestion[];
   options: DraftOption[];
 }
@@ -123,8 +139,10 @@ export class InstitutionalCatalogApi {
     return this.page(`${this.root}/evaluation-catalog/NEW/v1/classes`, after);
   }
 
-  teacherSchools(): Observable<{ teacherSchools: number }> {
-    return this.http.get<{ teacherSchools: number }>(`${environment.apiUrl}/institution-administration/v1/roles`);
+  teacherSchools(): Observable<{ teacherSchools: number; teacherSchoolName: string | null }> {
+    return this.http.get<{ teacherSchools: number; teacherSchoolName: string | null }>(
+      `${environment.apiUrl}/institution-administration/v1/roles`,
+    );
   }
 
   rosterSummary(scope: ClassChoice): Observable<ClassSummary> {
@@ -133,6 +151,10 @@ export class InstitutionalCatalogApi {
 
   addStudent(scope: ClassChoice, command: object): Observable<{ membershipId: number; username: string }> {
     return this.http.post<{ membershipId: number; username: string }>(`${this.base(scope)}/roster/v1/students`, command);
+  }
+
+  rosterStudents(scope: ClassChoice, after = 0): Observable<Page<RosterStudent>> {
+    return this.page(`${this.base(scope)}/roster/v1/students`, after);
   }
 
   catalog<T>(scope: ClassChoice, suffix: string, after = 0): Observable<Page<T>> {

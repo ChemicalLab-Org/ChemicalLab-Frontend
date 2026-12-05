@@ -1,0 +1,89 @@
+.teacher-workspace {
+  min-width: 0;
+
+  .workspace-filters {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    margin-block: 0 var(--space-5);
+
+    label { flex: 1 1 13rem; max-width: 27rem; }
+  }
+
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+    gap: var(--space-4);
+    margin-block: var(--space-4);
+    padding: 0;
+    list-style: none;
+  }
+
+  .workspace-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-width: 0;
+    padding: var(--space-5);
+    margin: 0;
+    overflow-wrap: anywhere;
+    border-color: var(--color-neutral-200);
+
+    h2, h3, p { margin: 0; }
+    h2, h3 { font-size: var(--text-lg); }
+    .controls, .actions { margin: auto 0 0; }
+  }
+
+  .actions, .controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .workspace-dialog {
+    position: fixed;
+    inset: 0;
+    margin: auto;
+    box-sizing: border-box;
+    width: min(44rem, calc(100% - 2rem));
+    max-height: min(90dvh, 54rem);
+    overflow: auto;
+    padding: var(--space-6);
+    background: white;
+    color: var(--color-neutral-900);
+    border: 1px solid var(--color-neutral-200);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-xl);
+
+    &::backdrop { background: rgb(15 23 42 / .55); }
+    &--wide { width: min(54rem, calc(100% - 2rem)); }
+
+    header, footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-3);
+    }
+
+    header { margin-bottom: var(--space-4); }
+    footer { justify-content: flex-end; margin-top: var(--space-5); }
+    header h2 { margin: 0; font-size: var(--text-xl); }
+    label { display: grid; gap: var(--space-1); margin-block: var(--space-2); }
+    input:not([type='checkbox'], [type='radio']), select, textarea { width: 100%; }
+    fieldset { min-width: 0; }
+  }
+
+  .workspace-meta { color: var(--color-neutral-600); font-size: var(--text-sm); }
+  .table td { overflow-wrap: anywhere; }
+
+  @media (max-width: 640px) {
+    .page-header { align-items: flex-start; flex-direction: column; margin-bottom: var(--space-5); }
+    .page-title { font-size: 1.65rem; }
+    .page-description { font-size: var(--text-sm); }
+    .workspace-dialog { padding: var(--space-4); }
+    .workspace-filters label { max-width: none; }
+  }
+}

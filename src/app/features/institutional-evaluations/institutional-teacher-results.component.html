@@ -1,0 +1,95 @@
+<div class="teacher-workspace">
+  <header class="page-header">
+    <div><h1 class="page-title">Resultados</h1>
+      <p class="page-description">Consulta los intentos enviados y revisa las calificaciones de tu sección.</p></div>
+  </header>
+  @if (!selectedAttempt()) { <ng-container [ngTemplateOutlet]="feedback" /> }
+  @if (attempts(); as page) {
+    <div class="workspace-filters">
+      <label>Buscar resultados<input class="input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
+        placeholder="Evaluación o estudiante"></label>
+      <label>Calificación<select class="select" [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <option value="">Todas</option><option value="pending">Pendientes de cierre</option><option value="closed">Cerradas</option>
+      </select></label>
+    </div>
+    <div class="workspace-grid">
+      @for (group of groups(); track group[0]) {
+        <article class="card workspace-card">
+          <h2>{{ group[1].title }}</h2>
+          @for (row of group[1].attempts; track row.attemptId) {
+            <div>
+              <p><strong>{{ row.student }}</strong> · Intento {{ row.attemptNumber }}</p>
+              <div class="actions">
+                <span class="badge" [class.badge-success]="row.gradeClosed" [class.badge-warning]="!row.gradeClosed">
+                  {{ statusLabel(row) }}
+                </span>
+                <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="openReview(row)">
+                  {{ row.gradeClosed ? 'Ver calificación' : 'Abrir revisión' }}
+                </button>
+              </div>
+            </div>
+          }
+        </article>
+      }
+    </div>
+    @if (!groups().length) {
+      <div class="empty-state">
+        <span class="material-icons empty-state__icon" aria-hidden="true">bar_chart</span>
+        <p class="empty-state__title">{{ search() || status() ? 'No hay coincidencias entre los resultados cargados.'
+          : 'Aún no hay intentos enviados en esta sección.' }}</p>
+      </div>
+    }
+    @if (page.nextAfter !== null) {
+      <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="load(page.nextAfter)">Más resultados</button>
+    }
+  }
+  @if (selectedAttempt(); as row) {
+    <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="review-title"
+      [attr.data-unsaved]="hasPendingEdits()" (cancel)="$event.preventDefault(); dismiss()">
+      <header><h2 id="review-title">Revisión de {{ row.student }}</h2>
+        <button class="btn btn-ghost" type="button" aria-label="Cerrar" (click)="dismiss()" [disabled]="busy()">
+          <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <p class="workspace-meta">{{ row.title }} · Intento {{ row.attemptNumber }}</p>
+      <ng-container [ngTemplateOutlet]="feedback" />
+      @if (review(); as detail) {
+        @if (detail.finalScore !== null) { <p><strong>Nota {{ detail.finalScore }} / 20</strong></p> }
+        @for (answer of detail.openAnswers; track answer.answerId) {
+          <form #gradeForm="ngForm" (ngSubmit)="grade(row, answer.answerId)">
+            <fieldset [disabled]="busy() || detail.gradeClosed">
+              <legend>{{ answer.questionText }}</legend>
+              @if (answer.expectedAnswer) { <p><strong>Criterio</strong> {{ answer.expectedAnswer }}</p> }
+              <p><strong>Respuesta</strong> {{ answer.answerText ?? 'Sin respuesta' }}</p>
+              <label>Puntos de 0 a {{ answer.maxPoints }}
+                <input class="input" type="number" name="score" required min="0" [max]="answer.maxPoints" step="1"
+                  [(ngModel)]="gradeFields[answer.answerId].score">
+              </label>
+              <label>Comentario
+                <textarea class="textarea" name="feedback" maxlength="2000" [(ngModel)]="gradeFields[answer.answerId].feedback"></textarea>
+              </label>
+              @if (!detail.gradeClosed) {
+                <button class="btn btn-secondary" type="submit" [disabled]="gradeForm.invalid">Guardar calificación</button>
+              }
+            </fieldset>
+          </form>
+        }
+        @if (detail.gradeClosed) {
+          <p role="status">Calificación cerrada.</p>
+        } @else if (detail.status === 'GRADED') {
+          <footer><button class="btn btn-primary" type="button" [disabled]="hasPendingEdits()" (click)="closeGrade(row)">
+            Cerrar calificación
+          </button></footer>
+        }
+      }
+    </dialog>
+  }
+</div>
+
+<ng-template #feedback>
+  @if (busy()) { <p role="status">Consultando resultados…</p> }
+  @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+  @if (retry(); as repeat) {
+    <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button>
+  }
+</ng-template>

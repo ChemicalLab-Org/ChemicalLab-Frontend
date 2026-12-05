@@ -1,7 +1,9 @@
-import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { fileDownloadName, isPreviewImage } from '../../shared/utils/safe-file.util';
 import { EvaluationView, Page } from './catalog-api';
+import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
 import {
   ContentChoice, ContentDetail, ContentFile, ContentRow, ContentText, Delivery, InstitutionalContentApi, Receipt,
 } from './content-api';
@@ -20,14 +22,20 @@ interface Editor {
 
 @Component({
   selector: 'app-institutional-contents-scope',
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet, TeacherDialogDirective],
   templateUrl: './institutional-contents-scope.component.html',
-  styleUrl: './institutional-evaluations.scss',
+  styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
 export class InstitutionalContentsScopeComponent extends EvaluationView implements OnInit {
   readonly scope = input.required<ContentChoice>();
   readonly teacher = input.required<boolean>();
   readonly library = signal<ContentRow[]>([]);
+  readonly search = signal('');
+  readonly revisionStatus = signal('');
+  readonly filtered = computed(() => this.library().filter(row =>
+    (!this.revisionStatus() || row.status === this.revisionStatus()) &&
+    `${row.title} ${row.category}`.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
+  ));
   readonly assigned = signal<Delivery[]>([]);
   readonly cursor = signal<number | null>(null);
   readonly detail = signal<ContentDetail | null>(null);
@@ -72,6 +80,18 @@ export class InstitutionalContentsScopeComponent extends EvaluationView implemen
   newDraft(): void {
     this.closeDetail();
     this.editor.set(this.toEditor());
+  }
+
+  hasPendingEdits(): boolean {
+    const editor = this.editor();
+    return this.busy() || !!this.attachment() || (!!editor &&
+      JSON.stringify(this.toText(editor)) !== JSON.stringify(this.detail()?.text ?? this.toText(this.toEditor())));
+  }
+
+  dismiss(): void {
+    if (this.busy()) return;
+    if (this.hasPendingEdits() && !globalThis.confirm('¿Cerrar el contenido y descartar los cambios sin guardar?')) return;
+    this.closeDetail();
   }
 
   save(): void {

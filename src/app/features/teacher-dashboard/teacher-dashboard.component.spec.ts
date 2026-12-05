@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AuthService } from '../../core/services/auth.service';
+import { TeacherScopeEvents } from '../../core/services/teacher-scope-events.service';
 import { ClassChoice } from '../institutional-evaluations/catalog-api';
 import { TeacherDashboardComponent } from './teacher-dashboard.component';
 
@@ -36,7 +37,7 @@ describe('El panel docente y su sección autorizada', () => {
   });
 
   function authorizations(items: ClassChoice[]) {
-    http.expectOne(roleUrl).flush({ teacherSchools: 1 });
+    http.expectOne(roleUrl).flush({ teacherSchools: 1, teacherSchoolName: 'Colegio A' });
     http.expectOne(choiceUrl).flush({ items, nextAfter: null });
   }
 
@@ -44,12 +45,13 @@ describe('El panel docente y su sección autorizada', () => {
     const fixture = TestBed.createComponent(TeacherDashboardComponent);
     authorizations([]);
     fixture.detectChanges();
-    expect(fixture.nativeElement.textContent).toContain('Todavía no tienes secciones asignadas');
+    expect(fixture.nativeElement.textContent).toContain('Colegio A');
+    expect(fixture.nativeElement.textContent).toContain('Solicita una asignación');
     expect(fixture.nativeElement.querySelectorAll('select')).toHaveLength(0);
     http.expectNone(request => request.url.includes('/api/users/'));
   });
 
-  it('restores the last valid section, cancels its pending summary and drops revoked data', () => {
+  it('restores the last section, cancels its pending query and keeps the current choice during a refresh', () => {
     localStorage.setItem(preference, '1:8');
     const fixture = TestBed.createComponent(TeacherDashboardComponent);
     authorizations([first, second]);
@@ -58,6 +60,7 @@ describe('El panel docente y su sección autorizada', () => {
     expect(fixture.nativeElement.querySelectorAll('select')).toHaveLength(1);
     expect(select.value).toBe('8');
     const pending = http.expectOne(roster(second));
+    window.dispatchEvent(new Event('focus'));
     select.value = '7';
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -65,14 +68,31 @@ describe('El panel docente y su sección autorizada', () => {
     http.expectOne(roster(first)).flush({ students: 17, createdEvaluations: 2, openEvaluations: 1 });
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('17');
-    localStorage.setItem(preference, '1:8');
-    fixture.componentInstance.refresh();
     authorizations([first]);
-    http.expectOne(roster(first)).flush({ students: 1, createdEvaluations: 0, openEvaluations: 0 });
+    http.expectNone(roster(first));
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('select')).toHaveLength(0);
-    expect(fixture.nativeElement.textContent).not.toContain('17');
+    expect(fixture.nativeElement.textContent).toContain('17');
     expect(localStorage.getItem(preference)).toBe('1:7');
+  });
+
+  it('keeps the authorized view on a failed check and removes it once revocation is confirmed', () => {
+    const fixture = TestBed.createComponent(TeacherDashboardComponent);
+    authorizations([first]);
+    http.expectOne(roster(first)).flush({ students: 17, createdEvaluations: 0, openEvaluations: 0 });
+    fixture.detectChanges();
+    window.dispatchEvent(new Event('focus'));
+    http.expectOne(roleUrl).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Reintentar');
+    expect(fixture.nativeElement.textContent).toContain('17');
+    TestBed.inject(TeacherScopeEvents).notify(1, 7);
+    authorizations([second]);
+    http.expectOne(roster(second)).flush({ students: 1, createdEvaluations: 0, openEvaluations: 0 });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('17');
+    expect(fixture.nativeElement.textContent).toContain('Ya no tienes acceso a 3.º A');
+    expect(localStorage.getItem(preference)).toBe('1:8');
   });
 
   it('shows the exception for a historical teacher with multiple institutions', () => {
