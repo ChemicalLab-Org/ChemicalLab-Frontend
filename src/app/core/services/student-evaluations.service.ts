@@ -14,6 +14,8 @@ import {
   SubmitEvaluationAnswerRequest,
   SubmitEvaluationAttemptRequest,
 } from '../../shared/models';
+import { InstitutionalStudentEvaluationsAdapter } from './institutional-student-evaluations.adapter';
+import { StudentScopeService } from './student-scope.service';
 
 /**
  * Servicio para las evaluaciones del estudiante.
@@ -26,14 +28,19 @@ import {
 export class StudentEvaluationsService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = `${environment.apiUrl}/evaluations/student`;
+  /** En una instalación institucional las mismas operaciones van a la sección activa del selector. */
+  private readonly scope = inject(StudentScopeService);
+  private readonly institutional = inject(InstitutionalStudentEvaluationsAdapter);
 
   /** Lista las evaluaciones publicadas y asignadas a la sección del estudiante. */
   listStudentEvaluations(): Observable<StudentEvaluationResponse[]> {
+    if (this.scope.studentMode) return this.institutional.list();
     return this.http.get<StudentEvaluationResponse[]>(this.baseUrl);
   }
 
   /** Obtiene el detalle de una evaluación asignada (preguntas y alternativas). */
   getStudentEvaluation(evaluationId: number): Observable<StudentEvaluationDetailResponse> {
+    if (this.scope.studentMode) return this.institutional.get(evaluationId);
     return this.http.get<StudentEvaluationDetailResponse>(`${this.baseUrl}/${evaluationId}`);
   }
 
@@ -42,6 +49,7 @@ export class StudentEvaluationsService {
     evaluationId: number,
     request: StartEvaluationAttemptRequest = {}
   ): Observable<AttemptResponse> {
+    if (this.scope.studentMode) return this.institutional.start(evaluationId);
     return this.http.post<AttemptResponse>(
       `${this.baseUrl}/${evaluationId}/attempts`,
       request
@@ -50,6 +58,7 @@ export class StudentEvaluationsService {
 
   /** Obtiene un intento (en progreso o ya enviado) propio del estudiante. */
   getAttempt(attemptId: number): Observable<AttemptResponse> {
+    if (this.scope.studentMode) return this.institutional.attempt(attemptId);
     return this.http.get<AttemptResponse>(`${this.baseUrl}/attempts/${attemptId}`);
   }
 
@@ -58,6 +67,7 @@ export class StudentEvaluationsService {
     attemptId: number,
     request: SubmitEvaluationAnswerRequest
   ): Observable<AttemptResponse> {
+    if (this.scope.studentMode) return this.institutional.save(attemptId, request);
     return this.http.post<AttemptResponse>(
       `${this.baseUrl}/attempts/${attemptId}/answers`,
       request
@@ -69,6 +79,7 @@ export class StudentEvaluationsService {
     attemptId: number,
     request: SubmitEvaluationAttemptRequest = {}
   ): Observable<AttemptResponse> {
+    if (this.scope.studentMode) return this.institutional.submit(attemptId, request);
     return this.http.post<AttemptResponse>(
       `${this.baseUrl}/attempts/${attemptId}/submit`,
       request
@@ -80,6 +91,7 @@ export class StudentEvaluationsService {
    * califica con lo guardado y lo deja cerrado (no retomable, cuenta como usado).
    */
   exitAttempt(attemptId: number): Observable<AttemptResponse> {
+    if (this.scope.studentMode) return this.institutional.exit(attemptId);
     return this.http.post<AttemptResponse>(
       `${this.baseUrl}/attempts/${attemptId}/exit`,
       {}
@@ -95,6 +107,7 @@ export class StudentEvaluationsService {
     attemptId: number,
     request: RegisterAttemptEventRequest
   ): Observable<AttemptEventSummaryResponse> {
+    if (this.scope.studentMode) return this.institutional.event(attemptId, request);
     return this.http.post<AttemptEventSummaryResponse>(
       `${this.baseUrl}/attempts/${attemptId}/events`,
       request
