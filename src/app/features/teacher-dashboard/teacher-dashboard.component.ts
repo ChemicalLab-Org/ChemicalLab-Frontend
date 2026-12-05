@@ -1,21 +1,14 @@
-import { Component, DestroyRef, ElementRef, HostListener, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { EMPTY, catchError, distinctUntilChanged, forkJoin, map, of, switchMap, tap } from 'rxjs';
-import { ClassChoice, ClassSummary, InstitutionalCatalogApi } from '../institutional-evaluations/catalog-api';
-import { InstitutionContextService, teacherSchoolStates } from '../../core/services/institution-context.service';
-import { InstitutionContextSelectorComponent } from '../../shared/components/institution-context-selector/institution-context-selector.component';
-import { InstitutionalTeacherComponent } from '../institutional-evaluations/institutional-teacher.component';
-import { InstitutionalTeacherResultsComponent } from '../institutional-evaluations/institutional-teacher-results.component';
-import { InstitutionalContentsScopeComponent } from '../institutional-evaluations/institutional-contents-scope.component';
-import { InstitutionalWhiteboardsScopeComponent } from '../institutional-evaluations/institutional-whiteboards-scope.component';
-import { ContentChoice } from '../institutional-evaluations/content-api';
-import { TeacherScopeEvents } from '../../core/services/teacher-scope-events.service';
-import { TeacherClassRosterComponent } from './teacher-class-roster.component';
-import { PeriodicTableComponent } from '../periodic-table/periodic-table.component';
-import { CompoundsComponent } from '../compounds/compounds.component';
+import { Component, DestroyRef, HostListener, computed, inject, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../../core/services/auth.service';
 import { UserManagementService } from '../../core/services/user-management.service';
+import { TeacherScopeService } from '../../core/services/teacher-scope.service';
+import { InstitutionalCatalogApi } from '../institutional-evaluations/catalog-api';
+import { TeacherScopeComponent } from '../../shared/components/teacher-scope/teacher-scope.component';
+import { PeriodicTableComponent } from '../periodic-table/periodic-table.component';
+import { CompoundsComponent } from '../compounds/compounds.component';
 import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
 import { INSTITUTIONAL_TEACHER_ROUTES, TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
 import { AuthResponse } from '../../shared/models';
@@ -42,9 +35,7 @@ interface ShortcutCard {
 @Component({
   selector: 'app-teacher-dashboard',
   standalone: true,
-  imports: [SidebarComponent, InstitutionalTeacherComponent, InstitutionalTeacherResultsComponent, InstitutionalContentsScopeComponent,
-    InstitutionalWhiteboardsScopeComponent, TeacherClassRosterComponent, PeriodicTableComponent, CompoundsComponent,
-    InstitutionContextSelectorComponent],
+  imports: [SidebarComponent, TeacherScopeComponent, PeriodicTableComponent, CompoundsComponent],
   styleUrls: ['./teacher-dashboard.component.scss'],
   template: `
     <div class="layout" [class.layout--institutional]="institutional">
@@ -58,33 +49,11 @@ interface ShortcutCard {
       />
 
       <main class="main">
-        @if (institutional) { <app-institution-context-selector /> }
+        <app-teacher-scope (changed)="loadStudentCount()" />
         @if (section === 'periodic-table') {
           <app-periodic-table [embedded]="true" />
         } @else if (section === 'compounds') {
           <app-compounds [embedded]="true" />
-        } @else if (section && institutional) {
-          @for (view of scopedView(); track view.key) {
-            @let group = view.scope;
-            <section class="course-module">
-              @switch (section) {
-                @case ('students') { <app-teacher-class-roster [scope]="group" /> }
-                @case ('passwords') { <app-teacher-class-roster [scope]="group" [resetPasswords]="true" /> }
-                @case ('contents') {
-                  @defer { <app-institutional-contents-scope [scope]="contentScope(group)" [teacher]="true" /> }
-                }
-                @case ('boards') {
-                  @defer { <app-institutional-whiteboards-scope [scope]="group" [teacher]="true" /> }
-                }
-                @case ('evaluations') {
-                  @defer { <app-institutional-teacher [scope]="group" /> }
-                }
-                @case ('results') {
-                  @defer { <app-institutional-teacher-results [scope]="group" /> }
-                }
-              }
-            </section>
-          }
         } @else {
         <header class="main__header">
           <div>
@@ -92,7 +61,7 @@ interface ShortcutCard {
               Hola, profesor(a) {{ firstName() }} <span class="main__wave">👋</span>
             </h1>
             <p class="main__subtitle">
-              @if (institutional && scope(); as current) { Aquí tienes el resumen de {{ current.className }} · {{ current.institutionName }}. }
+              @if (scope.current(); as current) { Aquí tienes el resumen de {{ current.className }} · {{ current.institutionName }}. }
               @else { Aquí tienes el resumen de tu clase. }
             </p>
           </div>
@@ -103,7 +72,6 @@ interface ShortcutCard {
         </header>
 
         <section class="metrics-grid">
-          @if (metricError()) { <p role="alert">{{ metricError() }}</p> }
           @for (m of metrics(); track m.id) {
             <div class="metric">
               <div class="metric__icon">
@@ -120,7 +88,7 @@ interface ShortcutCard {
         <section class="shortcuts">
           <div class="shortcuts__header">Accesos rápidos</div>
           <div class="shortcuts-grid">
-            @for (s of visibleShortcuts(); track s.id) {
+            @for (s of shortcuts; track s.id) {
               <article
                 class="card"
                 [attr.data-tone]="s.tone"
@@ -151,32 +119,15 @@ export class TeacherDashboardComponent {
   private readonly authService = inject(AuthService);
   private readonly userManagementService = inject(UserManagementService);
   private readonly router = inject(Router);
-
   private readonly catalog = inject(InstitutionalCatalogApi);
-  private readonly context = inject(InstitutionContextService);
-  private readonly events = inject(TeacherScopeEvents);
   private readonly destroyRef = inject(DestroyRef);
-  private readonly element: ElementRef<HTMLElement> = inject(ElementRef);
+  readonly scope = inject(TeacherScopeService);
+  readonly institutional = this.scope.institutional;
+  /** Herramienta embebida del panel institucional (tabla periódica o formación de compuestos). */
   readonly section = inject(ActivatedRoute).snapshot.data['teacherSection'] as string | undefined;
-  readonly institutional = !!this.authService.currentUser()?.institutionalInstallation;
-  readonly scope = this.context.section;
-  /** Una sola vista por colegio, sección y generación: al cambiar de contexto la anterior se destruye entera. */
-  readonly scopedView = computed(() => {
-    const scope = this.scope();
-    return scope ? [{ scope, key: `${scope.institutionId}:${scope.classId}:${this.context.generation()}` }] : [];
-  });
-  readonly metricError = signal('');
-  readonly navItems = computed<readonly SidebarNavItem[]>(() => {
-    if (!this.institutional) return TEACHER_NAV_ITEMS;
-    return TEACHER_NAV_ITEMS.map(item => ({
-      ...item, route: INSTITUTIONAL_TEACHER_ROUTES[item.route] ?? item.route,
-      disabled: item.route.startsWith('/teacher/') && !this.scope(),
-    }));
-  });
-  readonly visibleShortcuts = computed(() => !this.institutional ? this.shortcuts :
-    this.shortcuts.filter(item => !!this.scope() || item.id === 'compounds')
-      .map(item => ({ ...item, route: item.route && (INSTITUTIONAL_TEACHER_ROUTES[item.route] ?? item.route) })));
 
+  readonly navItems = computed<readonly SidebarNavItem[]>(() => !this.institutional ? TEACHER_NAV_ITEMS
+    : TEACHER_NAV_ITEMS.map(item => ({ ...item, route: INSTITUTIONAL_TEACHER_ROUTES[item.route] ?? item.route })));
 
   readonly userRole = 'Docente';
 
@@ -190,24 +141,17 @@ export class TeacherDashboardComponent {
 
   readonly userInitials = computed<string>(() => buildInitials(this.userName()));
 
-  private readonly classSummary = signal<ClassSummary | null>(null);
-  /** Intentos enviados que esperan revisión docente en la sección (null si el servidor no ofrece el resumen). */
-  private readonly pendingReview = signal<number | null>(null);
-  private readonly studentCount = signal<number | null>(null);
+  // Cantidad real de estudiantes del docente autenticado.
+  private readonly studentCount = signal<number>(0);
+  // En el panel institucional, evaluaciones de la sección elegida.
+  private readonly createdCount = signal<number>(0);
+  private readonly activeCount = signal<number>(0);
 
-  readonly metrics = computed<MetricCard[]>(() => {
-    const summary = this.classSummary();
-    const count = summary?.students ?? this.studentCount();
-    if (count === null) return [];
-    const students = { id: 'students', label: 'Estudiantes matriculados', value: count, icon: 'group' };
-    const pending = this.pendingReview();
-    return summary ? [
-      students,
-      { id: 'created', label: 'Evaluaciones creadas', value: summary.createdEvaluations, icon: 'grading' },
-      { id: 'active', label: 'Evaluaciones abiertas', value: summary.openEvaluations, icon: 'pending_actions' },
-      ...(pending === null ? [] : [{ id: 'review', label: 'Intentos por revisar', value: pending, icon: 'rate_review' }]),
-    ] : [students];
-  });
+  readonly metrics = computed<MetricCard[]>(() => [
+    { id: 'students', label: 'Estudiantes registrados', value: this.studentCount(), icon: 'group' },
+    { id: 'created', label: 'Evaluaciones creadas', value: this.createdCount(), icon: 'grading' },
+    { id: 'active', label: 'Evaluaciones activas', value: this.activeCount(), icon: 'pending_actions' },
+  ]);
 
   readonly shortcuts: readonly ShortcutCard[] = [
     {
@@ -276,41 +220,7 @@ export class TeacherDashboardComponent {
   ];
 
   constructor() {
-    if (!this.institutional) {
-      this.loadStudentCount();
-      return;
-    }
-    const userId = this.authService.currentUser()?.userId;
-    this.context.start({
-      role: 'teacher',
-      storageKey: `chemicallab.context.teacher.${userId}`,
-      legacyKeys: [`chemicallab.teacher.section.${userId}`],
-      schools: teacherSchoolStates(this.catalog),
-    });
-    const release = this.context.registerLeaveGuard(() => this.canLeaveSection());
-    this.destroyRef.onDestroy(release);
-    toObservable(this.scope).pipe(
-      distinctUntilChanged((a, b) => a?.institutionId === b?.institutionId && a?.classId === b?.classId),
-      tap(() => { this.classSummary.set(null); this.pendingReview.set(null); this.metricError.set(''); }),
-      switchMap(scope => scope && !this.section ? forkJoin({
-        summary: this.catalog.rosterSummary(scope),
-        pending: this.catalog.resultsOverview(scope).pipe(
-          map(page => page.items.reduce((total, row) => total + row.pendingReview, 0)),
-          catchError(() => of(null)),
-        ),
-      }).pipe(
-        this.context.current(),
-        catchError(() => { this.metricError.set('No se pudo cargar el resumen de la sección.'); return EMPTY; }),
-      ) : EMPTY),
-      takeUntilDestroyed(this.destroyRef),
-    ).subscribe(({ summary, pending }) => {
-      this.classSummary.set(summary);
-      this.pendingReview.set(pending);
-    });
-    this.events.permissionsChanged.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(key => {
-      const scope = this.scope();
-      if (scope && key === `${scope.institutionId}:${scope.classId}`) this.context.refresh();
-    });
+    this.loadStudentCount();
   }
 
   onShortcut(shortcut: ShortcutCard): void {
@@ -320,35 +230,57 @@ export class TeacherDashboardComponent {
   }
 
   handleLogout(all = false): void {
-    this.context.stop();
+    if (this.institutional) this.scope.context.stop();
     this.authService.logout(all);
     void this.router.navigateByUrl('/auth/login');
   }
 
   @HostListener('window:focus')
   onFocus(): void {
-    if (this.institutional) this.context.refresh();
+    if (this.institutional) this.scope.context.refresh();
   }
 
+  /** Las herramientas embebidas no guardan cambios: se puede salir siempre. */
   canLeaveSection(): boolean {
-    if (!this.authService.isAuthenticated()) return true;
-    const workspace = this.element.nativeElement.querySelector('.course-module');
-    const changes = workspace?.querySelector(
-      'form.ng-dirty, [data-unsaved="true"], app-teacher-whiteboard-editor, app-teacher-class-roster code',
-    );
-    const pendingFile = Array.from(workspace?.querySelectorAll<HTMLInputElement>('input[type=file]') ?? [])
-      .some(input => !!input.files?.length);
-    return (!changes && !pendingFile) || globalThis.confirm('¿Quieres salir de la sección? Guarda primero los cambios que quieras conservar.');
+    return true;
   }
 
-  contentScope(scope: ClassChoice): ContentChoice { return { ...scope, canCreate: scope.teacher }; }
+  loadStudentCount(): void {
+    if (this.institutional) {
+      this.loadSectionSummary();
+      return;
+    }
+    const teacherUserId = this.authService.currentUser()?.userId ?? null;
+    if (teacherUserId === null) {
+      return;
+    }
 
-  private loadStudentCount(): void {
-    const teacherUserId = this.authService.currentUser()?.userId;
-    if (teacherUserId === undefined) return;
-    this.userManagementService.studentSummary(teacherUserId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: students => this.studentCount.set(students.total),
-      error: () => this.metricError.set('No se pudo cargar el número de estudiantes.'),
+    this.userManagementService.studentSummary(teacherUserId).subscribe({
+      next: (students) => this.studentCount.set(students.total),
+      error: (err: unknown) => {
+        // Si falla, la métrica se mantiene en 0 y dejamos registro controlado en consola.
+        const status = err instanceof HttpErrorResponse ? err.status : 'desconocido';
+        console.error(`No se pudo cargar el número de estudiantes (estado: ${status}).`);
+        this.studentCount.set(0);
+      },
+    });
+  }
+
+  /** Métricas de la sección elegida: matriculados y evaluaciones creadas y abiertas. */
+  private loadSectionSummary(): void {
+    this.scope.run(scope => this.catalog.rosterSummary(scope)).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (summary) => {
+        this.studentCount.set(summary.students);
+        this.createdCount.set(summary.createdEvaluations);
+        this.activeCount.set(summary.openEvaluations);
+      },
+      error: (err: unknown) => {
+        const status = err instanceof HttpErrorResponse ? err.status : 'desconocido';
+        console.error(`No se pudo cargar el resumen de la sección (estado: ${status}).`);
+        this.studentCount.set(0);
+        this.createdCount.set(0);
+        this.activeCount.set(0);
+      },
     });
   }
 
