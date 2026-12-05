@@ -282,6 +282,9 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
             <a routerLink="/soporte" target="_blank" rel="noopener">Ayuda y soporte</a>
             <a routerLink="/privacidad" target="_blank" rel="noopener">Privacidad</a>
           </nav>
+          @if (initialSetup) {
+            <button type="button" class="btn btn-secondary" [disabled]="isLoading()" (click)="leaveSetup()">Cerrar sesión</button>
+          }
         </div>
       </section>
     </div>
@@ -316,6 +319,11 @@ export class ChangePasswordComponent implements OnInit {
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
   readonly passwordStrength = signal<PasswordStrength>(null);
+
+  protected leaveSetup(): void {
+    this.authService.logout();
+    void this.router.navigateByUrl('/auth/login');
+  }
 
   private readonly newValue = signal<string>('');
   private readonly confirmValue = signal<string>('');

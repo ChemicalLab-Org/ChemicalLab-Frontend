@@ -59,12 +59,12 @@ export class InstitutionalAdministrationComponent implements OnInit {
       label: item.label, icon: item.icon, route: item.action, action: item.action,
       selected: this.selected() === item.action, disabled: this.writing(),
     }));
-    for (const [action, label, icon] of [['reviews', 'Autorizaciones', 'verified_user'], ['subscription', 'Suscripción', 'calendar_month']]) {
-      if (this.canOpenModule(action)) entries.push({ label, icon, route: action, action, selected: this.selected() === action });
-    }
+    if (this.principal()) entries.push({
+      label: 'Suscripción', icon: 'calendar_month', route: 'subscription', action: 'subscription', selected: this.selected() === 'subscription',
+    });
     return entries;
   });
-  readonly heading = computed(() => this.selected() === 'reviews' ? 'Autorizaciones' : this.selected() === 'subscription' ? 'Suscripción' : this.sections.find(item => item.action === this.selected())?.label);
+  readonly heading = computed(() => this.selected() === 'subscription' ? 'Suscripción' : this.sections.find(item => item.action === this.selected())?.label);
   readonly buildInitials = buildInitials;
   readonly metricIcons = ['groups', 'school', 'assignment', 'menu_book', 'dashboard'];
   readonly terms = { TRIAL: 'Prueba vigente', PAID: 'Período pagado vigente', COURTESY: 'Cortesía vigente', NONE: 'Sin vigencia comercial' };
@@ -101,6 +101,9 @@ export class InstitutionalAdministrationComponent implements OnInit {
   };
   readonly permissions = signal<Permissions | null>(null);
   readonly faculties = ['EDIT_DRAFT', 'PUBLISH', 'ASSIGN'];
+  readonly classGrades = [1, 2, 3, 4, 5];
+  readonly classSections = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
+  classSection = '';
   readonly columns: Record<View, ReadonlyArray<[string, string]>> = {
     summary: [['members', 'Miembros vigentes'], ['classes', 'Clases vigentes'], ['evaluations', 'Evaluaciones'],
       ['contents', 'Contenidos'], ['boards', 'Pizarras']],
@@ -222,7 +225,7 @@ export class InstitutionalAdministrationComponent implements OnInit {
   }
 
   canOpenModule(action: string): boolean {
-    return action === 'subscription' ? this.principal() : action === 'reviews' && (this.principal() || !!this.permissions()?.roles);
+    return action === 'subscription' && this.principal();
   }
 
   private openRequestedModule(): void {
@@ -304,7 +307,10 @@ export class InstitutionalAdministrationComponent implements OnInit {
     this.error.set('');
     this.editing = !this.editing;
     if (!this.editing || this.platform) return;
-    if (this.view === 'CLASSES') this.lookup('PERIODS');
+    if (this.view === 'CLASSES') {
+      this.classSection = '';
+      this.lookup('PERIODS');
+    }
     if (this.view === 'TEACHING' || this.view === 'ENROLLMENTS') {
       this.lookup('CLASSES');
       this.lookup('MEMBERS');
@@ -339,7 +345,8 @@ export class InstitutionalAdministrationComponent implements OnInit {
         break;
       case 'CLASSES':
         suffix = '/classes';
-        body = { name: value('name'), code: value('code'), periodId: Number(value('PERIODS')) };
+        body = { grade: Number(value('grade')), section: value('section') === 'custom' ? value('customSection') : value('section'),
+          code: value('code'), periodId: Number(value('PERIODS')) };
         break;
       case 'MEMBERS':
         if (this.editedMember) {

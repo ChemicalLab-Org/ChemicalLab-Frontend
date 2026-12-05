@@ -16,7 +16,7 @@
     @if (!installation.enabled) {
       <p>La administración institucional está deshabilitada en esta instalación.</p>
     } @else if (platform) {
-      @if (route.snapshot.data['schoolModule'] === 'reviews') { <app-agreement-reviews /> }
+      @if (route.snapshot.data['platformModule'] === 'academicCases') { <app-agreement-reviews /> }
       @else { <app-platform-school /> }
     } @else {
       <div class="school">
@@ -46,12 +46,10 @@
                   <p>{{ terms[school.term] }} · {{ school.administrative === 'SUSPENDED' ? 'Suspendido' : school.administrative === 'ENABLED' ? 'Habilitado' : 'Pendiente de habilitación' }}</p>
                 </section>
               }
-              @if (school.verified && !school.accepted) {
+              @if (school.verified) {
                 <app-institutional-agreements [institutionId]="institution" (changed)="refreshAfterAgreement()" />
               }
             }
-          } @else if (selected() === 'reviews') {
-            <app-agreement-reviews [institutionId]="institution" />
           } @else {
           @if (view === 'summary' && status(); as school) {
             @if (!school.verified || !school.accepted || school.administrative !== 'ENABLED' || school.term === 'NONE') {
@@ -224,8 +222,30 @@
     <form class="entry" ngNativeValidate (submit)="submit($event)">
       <strong>{{ institutionName() }}</strong>
       @if (error()) { <p role="alert" class="error">{{ error() }}</p> }
-      @if (view === 'PERIODS' || view === 'CLASSES') {
-        <label>{{ view === 'CLASSES' ? 'Grado, sección y asignatura' : 'Nombre' }} <input name="name" maxlength="200" required></label>
+      @if (view === 'PERIODS') {
+        <label>Nombre <input name="name" maxlength="200" required></label>
+      }
+      @if (view === 'CLASSES') {
+        <label>Asignatura <input value="Química" readonly></label>
+        <label>Grado
+          <select name="grade" required>
+            <option value="">Selecciona</option>
+            @for (grade of classGrades; track grade) { <option [value]="grade">{{ grade }}.º de secundaria</option> }
+          </select>
+        </label>
+        <label>Sección
+          <select name="section" [(ngModel)]="classSection" required>
+            <option value="">Selecciona</option>
+            @for (section of classSections; track section) { <option [value]="section">{{ section }}</option> }
+            <option value="custom">Otra…</option>
+          </select>
+        </label>
+        @if (classSection === 'custom') {
+          <label>Nombre de la sección
+            <input name="customSection" maxlength="20" pattern="[\p{L}0-9][\p{L}\p{M}0-9 \-]{0,19}" aria-describedby="custom-section-hint" required>
+            <small id="custom-section-hint">Hasta 20 caracteres. Usa letras, números, espacios o guiones.</small>
+          </label>
+        }
       }
       @if (view === 'MEMBERS') {
         <p>Usuario · {{ editedMember?.['username'] }}</p>

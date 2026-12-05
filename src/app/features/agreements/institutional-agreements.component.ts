@@ -35,9 +35,7 @@ export class InstitutionalAgreementsComponent {
   protected readonly personal = inject(ActivatedRoute).snapshot.data['personalConsents'] === true;
   protected readonly items = computed(() => this.overview()?.items.filter(item =>
     this.personal ? item.document.kind === 'CONSENT' && item.decisionAuthority !== null
-      : (item.document.kind === 'INSTITUTIONAL' || item.document.kind === 'CONSENT')
-        && item.document.institutionId === this.institutionId()
-        && (item.document.kind === 'INSTITUTIONAL' || item.decisionAuthority !== null || item.currentAction !== null)) ?? []);
+      : item.document.kind === 'INSTITUTIONAL' && item.document.institutionId === this.institutionId()) ?? []);
 
   protected readonly actions: Record<AgreementAction, string> = {
     ACCEPT: 'Aceptación', ACKNOWLEDGE: 'Constancia de lectura', GRANT: 'Autorización',

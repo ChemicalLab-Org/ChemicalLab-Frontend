@@ -37,7 +37,8 @@ export class SessionControlsComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   needsControls(): boolean {
-    if (!this.router.lastSuccessfulNavigation()) return false;
+    if (this.auth.requiresPasswordChange() || this.router.currentNavigation()
+        || !this.router.lastSuccessfulNavigation()) return false;
     const route = this.router.routerState.snapshot.root.firstChild;
     if (!route) return false;
     const placement = route.data['accountControls'];

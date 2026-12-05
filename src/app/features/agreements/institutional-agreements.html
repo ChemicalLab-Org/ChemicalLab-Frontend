@@ -1,5 +1,5 @@
 <section class="institutional-agreements" aria-labelledby="institutional-documents-title">
-  <h2 id="institutional-documents-title">{{ personal ? 'Autorizaciones opcionales' : 'Contrato y autorizaciones' }}</h2>
+  <h2 id="institutional-documents-title">{{ personal ? 'Autorizaciones opcionales' : 'Condiciones institucionales' }}</h2>
   <p class="management-description">{{ personal ? 'Consulta las finalidades específicas y modifica tus decisiones cuando lo necesites.' : 'Gestiona los documentos que te corresponden en este colegio.' }}</p>
   @if (personal) { <p><a routerLink="/privacidad">Volver al aviso de privacidad</a></p> }
   @if (status()) { <p class="management-success" role="status">{{ status() }}</p> }

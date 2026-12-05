@@ -1,6 +1,6 @@
 import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -18,7 +18,7 @@ export class AgreementReviewsComponent {
   private readonly agreements = inject(AgreementsService);
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
-  protected readonly members = signal<{ id: number; name: string }[]>([]);
+  protected readonly members = signal<{ id: number; name: string; caseStatus: string }[]>([]);
   protected readonly nextMember = signal<number | null>(null);
   private readonly destroyRef = inject(DestroyRef);
   protected readonly permissions = signal<ReviewPermissions | null>(null);
@@ -36,24 +36,19 @@ export class AgreementReviewsComponent {
 
   protected readonly results: Record<string, string> = {
     PENDING: 'Pendiente', VERIFIED: 'Verificada', DENIED: 'Rechazada', REVOKED: 'Revocada',
-    WITHDRAWN: 'Retirada', NOT_REQUIRED: 'No exigible con el fundamento verificado',
+    WITHDRAWN: 'Retirada', EXPIRED: 'Vencida', NOT_REQUIRED: 'No exigible con el fundamento verificado',
   };
   protected readonly bases: Record<string, string> = {
     PARENT_OR_GUARDIAN: 'Patria potestad o tutela', CAPABLE_ADOLESCENT: 'Adolescente con capacidad verificada',
     INSTITUTION: 'Representación institucional',
   };
 
-  readonly institutionId = input<number | null>(null);
-
   ngOnInit() {
     this.agreements.reviewPermissions().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (permissions) => {
         this.permissions.set(permissions);
         const linkedSchool = Number(this.route.snapshot.queryParamMap.get('colegio'));
-        if (this.institutionId() !== null) {
-          this.institution = permissions.schools.some(s => s.id === this.institutionId()) ? this.institutionId() : null;
-        } else if (permissions.platform && linkedSchool > 0) this.institution = linkedSchool;
-        else if (permissions.schools.length === 1) this.institution = permissions.schools[0].id;
+        if (permissions.platform && Number.isSafeInteger(linkedSchool) && linkedSchool > 0) this.institution = linkedSchool;
         this.schoolChanged();
       },
       error: () => this.error.set('No se pudieron consultar tus facultades de revisión.'),
@@ -79,8 +74,8 @@ export class AgreementReviewsComponent {
   protected loadMembers(after = 0) {
     const school = this.institution;
     if (!school) return;
-    this.http.get<{ id: number; name: string }[]>(environment.apiUrl + '/agreements/review/families/' + school,
-      { params: { after } }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.http.get<{ id: number; name: string; caseStatus: string }[]>(environment.apiUrl + '/agreements/review/families/' + school,
+      { params: { after, existingCases: true } }).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: rows => {
         if (school !== this.institution) return;
         this.members.update(previous => [...(after ? previous : []), ...rows.slice(0, 20)]);
@@ -126,6 +121,7 @@ export class AgreementReviewsComponent {
       .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
         next: () => {
           this.pending = null;
+          this.members.update(rows => rows.map(row => row.id === this.membership ? { ...row, caseStatus: input.result } : row));
           this.status.set('La revisión quedó registrada.');
           this.load();
         },

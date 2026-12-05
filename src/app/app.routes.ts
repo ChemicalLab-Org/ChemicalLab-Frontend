@@ -69,13 +69,18 @@ export const routes: Routes = [
   },
   {
     path: 'mi-cuenta/acuerdos/revisiones',
-    redirectTo: 'administracion-institucional/autorizaciones',
+    redirectTo: 'administracion-institucional',
     pathMatch: 'full',
   },
   {
     path: 'administracion-institucional/autorizaciones',
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
-    data: { schoolModule: 'reviews', accountControls: 'sidebar' },
+    redirectTo: 'administracion-institucional',
+    pathMatch: 'full',
+  },
+  {
+    path: 'plataforma/casos-academicos',
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
+    data: { platformModule: 'academicCases', accountControls: 'sidebar' },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
   },
@@ -96,7 +101,7 @@ export const routes: Routes = [
     path: 'auth/completar-acceso',
     loadComponent: accessSetup,
     canActivate: [authGuard],
-    data: { onboarding: true },
+    data: { onboarding: true, accountControls: 'hidden' },
     title: 'Completa tu acceso | ChemicalLab',
   },
   {
@@ -111,7 +116,7 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: RoleRedirectComponent,
-    data: { institutionalPendingAllowed: true },
+    data: { institutionalPendingAllowed: true, accountControls: 'hidden' },
     canActivate: [authGuard, agreementsGuard],
   },
 
