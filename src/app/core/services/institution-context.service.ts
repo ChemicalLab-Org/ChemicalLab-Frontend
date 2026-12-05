@@ -102,6 +102,9 @@ export class InstitutionContextService {
 
   get active(): boolean { return this.config !== null; }
 
+  /** Panel que configuró el contexto (docente o estudiante), o null si no hay uno activo. */
+  get role(): InstitutionContextConfig['role'] | null { return this.config?.role ?? null; }
+
   /** Vuelve a consultar colegios y secciones. Conserva la selección si sigue siendo válida. */
   refresh(): void {
     const config = this.config;

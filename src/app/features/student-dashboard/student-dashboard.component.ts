@@ -1,8 +1,10 @@
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/services/auth.service';
 import { SidebarComponent, SidebarNavItem } from '../../shared/components/sidebar/sidebar.component';
 import { STUDENT_NAV_ITEMS } from '../../shared/components/sidebar/student-nav';
+import { StudentScopeComponent } from '../../shared/components/student-scope/student-scope.component';
+import { StudentScopeService } from '../../core/services/student-scope.service';
 import { AuthResponse } from '../../shared/models';
 import { buildInitials, firstNameAndLastName } from '../../shared/utils/display-format.util';
 
@@ -20,7 +22,7 @@ interface DashboardCard {
 @Component({
   selector: 'app-student-dashboard',
   standalone: true,
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, StudentScopeComponent],
   styleUrls: ['./student-dashboard.component.scss'],
   template: `
     <div class="layout">
@@ -29,10 +31,12 @@ interface DashboardCard {
         [userName]="userName()"
         [userRole]="userRole"
         [userInitials]="userInitials()"
+        [accountActions]="institutional"
         (onLogout)="handleLogout()"
       />
 
       <main class="main">
+        <app-student-scope />
         <header class="main__header">
           <div>
             <h1 class="main__title">Hola, {{ displayName() }} <span class="main__wave">👋</span></h1>
@@ -87,7 +91,13 @@ export class StudentDashboardComponent {
 
   readonly userRole = 'Estudiante';
 
-  private readonly storedUser = signal<AuthResponse | null>(this.readStoredUser());
+  readonly institutional = inject(StudentScopeService).institutional;
+
+  /** Datos de la sesión vigente (incluye el nombre real de /me); la copia guardada solo es respaldo. */
+  private readonly storedUser = computed<AuthResponse | null>(
+    () => this.authService.currentUser() ?? this.savedUser
+  );
+  private readonly savedUser = this.readStoredUser();
 
   readonly userName = computed<string>(() => {
     const user = this.storedUser();
