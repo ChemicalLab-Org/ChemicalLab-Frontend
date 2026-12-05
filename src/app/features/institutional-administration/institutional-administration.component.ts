@@ -484,8 +484,9 @@ export class InstitutionalAdministrationComponent implements OnInit {
 
   cell(row: Row, key: string): Value {
     if (this.view === 'audit' && key === 'action') return auditAction(String(row[key]), this.roleNames);
+    const periodDate = this.view === 'PERIODS' && (key === 'valid_from' || key === 'valid_until');
     const episodeDate = ['ENROLLMENTS', 'TEACHING'].includes(this.view) && ['valid_until', 'ended_at'].includes(key);
-    if ((key === 'created_at' || episodeDate) && row[key]) return this.dateInLima(String(row[key]));
+    if ((key === 'created_at' || periodDate || episodeDate) && row[key]) return this.dateInLima(String(row[key]));
     if (key === 'roles') return String(row[key] ?? '').split(',').map(role => this.roleNames[role] ?? role).join(', ') || '—';
     if (key === 'state') return row[key] === 'ACTIVE' ? 'Activo' : 'Suspendido';
     return this.display(row[key]);

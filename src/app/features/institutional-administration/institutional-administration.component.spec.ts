@@ -53,6 +53,23 @@ describe('Administración del colegio', () => {
     http.verify();
   });
 
+  it('muestra el inicio y el fin guardados del período en hora de Lima', () => {
+    const { fixture, view, http, school } = setup(true, false);
+    http.expectOne(school + '/summary').flush({});
+    http.expectOne(school + '/permissions').flush({ users: false, roles: false, academic: true, library: false });
+    view.changeView('PERIODS');
+    http.expectOne(school + '/records/PERIODS?after=0').flush({
+      items: [{ id: 1, name: 'Período de prueba', valid_from: '2026-12-01T13:00:00Z',
+        valid_until: '2026-12-31T23:00:00Z', open: true }],
+      nextAfter: null,
+    });
+    fixture.detectChanges();
+    const cells = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('tbody tr td'),
+      cell => cell.textContent?.replace(/\u00a0/g, ' ').trim());
+    expect(cells.slice(1, 3)).toEqual(['1 dic. 2026, 8:00 a. m.', '31 dic. 2026, 6:00 p. m.']);
+    http.verify();
+  });
+
   it('permite corregir un usuario ocupado y repite la misma alta si se pierde la respuesta', () => {
     const { view, http, school } = setup(true, false);
     http.expectOne(school + '/summary').flush({});
