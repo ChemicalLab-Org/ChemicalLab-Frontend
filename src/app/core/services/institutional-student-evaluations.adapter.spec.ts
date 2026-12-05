@@ -43,10 +43,11 @@ describe('InstitutionalStudentEvaluationsAdapter', () => {
     return { adapter: TestBed.inject(InstitutionalStudentEvaluationsAdapter), http: TestBed.inject(HttpTestingController) };
   }
 
-  function listWith(http: HttpTestingController, adapter: InstitutionalStudentEvaluationsAdapter, attempts: object[]) {
+  function listWith(http: HttpTestingController, adapter: InstitutionalStudentEvaluationsAdapter, attempts: object[],
+                    row: object = delivery) {
     let list: StudentEvaluationResponse[] = [];
     adapter.list().subscribe(value => list = value);
-    http.expectOne(`${catalog}/own-deliveries?after=0`).flush({ items: [delivery], nextAfter: null });
+    http.expectOne(`${catalog}/own-deliveries?after=0`).flush({ items: [row], nextAfter: null });
     http.expectOne(`${catalog}/own-deliveries/5/attempts?after=0`).flush({ items: attempts, nextAfter: null });
     http.expectOne(execution).flush(content);
     return list;
@@ -137,6 +138,19 @@ describe('InstitutionalStudentEvaluationsAdapter', () => {
       reviewAvailable: true, reviewLocked: false, gradeClosed: true, finalScore: 18.5, percentage: 92.5, overallFeedback: 'Bien',
       answers: [expect.objectContaining({ selectedOptionText: 'A', correct: true, points: 1, pointsAwarded: 1, reviewed: true })],
     }));
+    http.verify();
+  });
+  it('closes an archived or withdrawn evaluation for new attempts but keeps the one in progress', () => {
+    const { adapter, http } = setup();
+    const graded = { attemptId: 40, evaluationId: 3, revisionId: 8, deliveryId: 5, title: 'Óxidos', status: 'GRADED',
+      attemptNumber: 1, student: null, gradeClosed: false };
+    const [closed] = listWith(http, adapter, [graded], { ...delivery, withdrawn: true });
+    expect(closed).toEqual(expect.objectContaining({
+      accessState: 'UNAVAILABLE', canStart: false, maxAttempts: 1, attemptsUsed: 1, inProgressAttemptId: null,
+    }));
+    const running = { ...graded, status: 'IN_PROGRESS' };
+    const [active] = listWith(http, adapter, [running], { ...delivery, withdrawn: true, activeAttempt: true });
+    expect(active).toEqual(expect.objectContaining({ accessState: 'AVAILABLE', canStart: false, inProgressAttemptId: 40 }));
     http.verify();
   });
 });

@@ -285,7 +285,13 @@ function primary(group: Entry[]): Entry {
 function startable(group: (Entry | DeliveryRow)[]): DeliveryRow | null {
   const deliveries = group.map(item => 'delivery' in item ? item.delivery : item)
     .sort((a, b) => b.deliveryId - a.deliveryId);
-  return deliveries.find(delivery => delivery.windowOpen && delivery.remainingAttempts > 0 && !delivery.activeAttempt) ?? null;
+  return deliveries.find(delivery => delivery.windowOpen && !delivery.withdrawn && delivery.remainingAttempts > 0
+    && !delivery.activeAttempt) ?? null;
+}
+
+/** Intentos que aún puede usar: ninguno si la evaluación se archivó o la entrega se retiró. */
+function remaining(delivery: DeliveryRow): number {
+  return delivery.withdrawn ? 0 : delivery.remainingAttempts;
 }
 
 function status(value: string): AttemptStatus {
@@ -294,6 +300,8 @@ function status(value: string): AttemptStatus {
 
 function accessState(delivery: DeliveryRow): EvaluationAccessState {
   const now = Date.now();
+  // Archivada o retirada: cerrada para el alumno, salvo para terminar el intento que ya tenía en curso (T05).
+  if (delivery.withdrawn && !delivery.activeAttempt) return 'UNAVAILABLE';
   if (delivery.windowOpen) return 'AVAILABLE';
   if (delivery.dueAt && Date.parse(delivery.dueAt) <= now) return 'EXPIRED';
   if (Date.parse(delivery.startsAt) > now) return 'SCHEDULED';
@@ -331,7 +339,7 @@ function summary(group: Entry[], main: Entry, content: DeliveryContent | null): 
   return {
     ...configuration(main.delivery, content),
     questionCount: content?.questions.length ?? 0,
-    maxAttempts: own.length + main.delivery.remainingAttempts,
+    maxAttempts: own.length + remaining(main.delivery),
     attemptStatus: own[0] ? status(own[0].status) : null,
     attemptsUsed: own.length,
     canStart: !active && !!startable(group),
@@ -408,14 +416,15 @@ function review(entries: Entry[], entry: Entry, row: AttemptRow, correction: Cor
     canViewDetailedFeedback: !!correction,
     reviewAvailable: !!correction,
     reviewLocked: locked,
-    reviewUnlockReason: (correction ? 'DEADLINE_REACHED' : dues.length ? 'LOCKED_WAITING_FOR_GROUP' : 'NO_DEADLINE') as
+    reviewUnlockReason: (correction ? (group.some(item => item.delivery.withdrawn) ? 'ALL_ASSIGNED_STUDENTS_FINISHED' : 'DEADLINE_REACHED')
+      : dues.length ? 'LOCKED_WAITING_FOR_GROUP' : 'NO_DEADLINE') as
       StudentResultSummaryResponse['reviewUnlockReason'],
     reviewAvailableAt: dues.at(-1) ?? null,
     assignedStudentsCount: 0,
     finishedStudentsCount: 0,
     pendingStudentsCount: 0,
     attemptsUsed: own.length,
-    maxAttempts: own.length + entry.delivery.remainingAttempts,
+    maxAttempts: own.length + remaining(entry.delivery),
   };
 }
 

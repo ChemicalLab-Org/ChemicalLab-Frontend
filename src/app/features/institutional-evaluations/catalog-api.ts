@@ -24,6 +24,8 @@ export interface DeliveryRow extends DeliveryKey {
   windowOpen: boolean;
   remainingAttempts: number;
   activeAttempt: boolean;
+  /** Entrega retirada o evaluación archivada: sin intentos nuevos; el intento en curso sigue hasta su plazo. */
+  withdrawn?: boolean;
 }
 export interface RevisionRow extends RevisionKey {
   revisionNumber: number;
