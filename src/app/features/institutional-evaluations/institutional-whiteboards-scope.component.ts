@@ -62,6 +62,11 @@ export class InstitutionalWhiteboardsScopeComponent extends EvaluationView imple
 
   ngOnInit(): void {
     this.context.select(this.scope());
+    // Antes de cambiar de colegio o sección se cierra la pizarra en vivo y su conexión STOMP.
+    this.lifetime.onDestroy(this.institutionContext.registerCleanup(() => {
+      this.openBoard.set(null);
+      this.realtime.disconnect();
+    }));
     if (this.teacher()) {
       this.realtime.accessLost.pipe(takeUntilDestroyed(this.lifetime)).subscribe(() => {
         const scope = this.scope();
