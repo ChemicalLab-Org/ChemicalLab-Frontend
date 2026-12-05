@@ -772,6 +772,11 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
   private readonly textEditorRef = viewChild<ElementRef<HTMLDivElement>>('textEditor');
 
   readonly embeddedBoardId = input<number>();
+  /**
+   * Pizarra del colegio (contexto de sección, embebida o abierta por ruta desde el panel del alumno).
+   * Decide el protocolo (ids UUID, estado tras "ready", pérdida de acceso), no la navegación.
+   */
+  private readonly institutional = !!inject(WhiteboardViewContext, { optional: true });
   readonly backToScope = output<void>();
   readonly openRecord = output<void>();
   private sessionId = 0;
@@ -964,7 +969,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         this.boardStateReady.set(false);
         this.clearUndoHistory();
-        if (this.embeddedBoardId()) {
+        if (this.institutional) {
           this.session.set(null);
           this.reconciliation.discardPending();
           this.queuedRemoteDrawEvents = [];
@@ -1035,7 +1040,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
       this.centerPan();
       // Reconstruye el estado actual de la pizarra (trazos + textos) para no quedar en blanco al
       // unirse tarde o recargar; a partir de aquí siguen los eventos en vivo.
-      if (!this.embeddedBoardId()) this.loadBoardState();
+      if (!this.institutional) this.loadBoardState();
     });
   }
 
@@ -1076,7 +1081,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
     this.queuedRemoteDrawEvents = [];
     this.realtime.reconnect(this.sessionId);
     this.startConnectionWatch();
-    if (!this.embeddedBoardId()) {
+    if (!this.institutional) {
       requestAnimationFrame(() => {
         if (this.destroyRef.destroyed) return;
         this.ensureCanvas();
@@ -1105,7 +1110,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
     this.whiteboardService.getBoardState(this.sessionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (state) => {
         if (sequence !== this.stateLoadSequence) return;
-        if (this.embeddedBoardId() && state.interactionEnabled !== undefined) {
+        if (this.institutional && state.interactionEnabled !== undefined) {
           const enabled = state.interactionEnabled;
           this.session.update(current => current && {
             ...current, status: state.status, interactionEnabled: enabled, canInteract: state.canInteract === true,
@@ -1220,7 +1225,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
         }
       },
       error: (err: unknown) => {
-        if (this.embeddedBoardId() && err instanceof HttpErrorResponse && err.status === 403) {
+        if (this.institutional && err instanceof HttpErrorResponse && err.status === 403) {
           this.realtime.disconnect();
           this.session.set(null);
           this.loadError.set('Ya no tienes permiso para abrir esta pizarra.');
@@ -2806,7 +2811,7 @@ export class StudentWhiteboardViewerComponent implements OnInit, OnDestroy {
   }
 
   private newEventId(prefix = 'evt'): string {
-    if (this.embeddedBoardId()) return crypto.randomUUID();
+    if (this.institutional) return crypto.randomUUID();
     const id =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? `${prefix}-${crypto.randomUUID()}`
