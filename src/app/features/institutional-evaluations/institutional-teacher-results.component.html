@@ -4,6 +4,38 @@
       <p class="page-description">Consulta los intentos enviados y revisa las calificaciones de tu sección.</p></div>
   </header>
   @if (!selectedAttempt() && !summarySelection()) { <ng-container [ngTemplateOutlet]="feedback" /> }
+  @if (overview(); as totals) {
+    @if (totals.items.length) {
+      <section class="workspace-section workspace-section--first" aria-labelledby="results-overview-title">
+        <h2 id="results-overview-title">Resumen de la sección</h2>
+        <div class="table-container">
+          <table class="table">
+            <thead><tr><th>Evaluación</th><th>Estudiantes</th><th>Intentos</th><th>Por revisar</th><th>Calificados</th>
+              <th>Promedio</th><th>Aprobados</th><th>Desaprobados</th><th>Acción</th></tr></thead>
+            <tbody>
+              @for (row of totals.items; track row.evaluationId) {
+                <tr>
+                  <td>{{ row.title }} @if (row.archived) { <span class="badge badge-neutral">Archivada</span> }</td>
+                  <td>{{ row.recipients }}</td>
+                  <td>{{ row.attempts }}</td>
+                  <td>{{ row.pendingReview }}</td>
+                  <td>{{ row.graded }}</td>
+                  <td>{{ row.average === null ? '—' : (row.average | number: '1.0-2') + ' / 20' }}</td>
+                  <td>{{ row.approved }}</td>
+                  <td>{{ row.failed }}</td>
+                  <td><button class="btn btn-ghost btn-sm" type="button" [disabled]="busy() || !row.attempts"
+                    (click)="openSummary(row.evaluationId, row.title)">Detalle</button></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (totals.nextAfter !== null) {
+          <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadOverview(totals.nextAfter)">Más evaluaciones</button>
+        }
+      </section>
+    }
+  }
   @if (attempts(); as page) {
     <div class="workspace-filters">
       <label>Buscar resultados<input class="input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"

@@ -1,12 +1,12 @@
 import { Component, OnInit, computed, input, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
-import { AttemptReceipt, AttemptRow, ClassChoice, EvaluationView, Page, Review, ReviewSummary } from './catalog-api';
+import { AttemptReceipt, AttemptRow, ClassChoice, EvaluationView, Page, ResultOverview, Review, ReviewSummary } from './catalog-api';
 
 @Component({
   selector: 'app-institutional-teacher-results',
-  imports: [FormsModule, NgTemplateOutlet, TeacherDialogDirective],
+  imports: [FormsModule, NgTemplateOutlet, DecimalPipe, TeacherDialogDirective],
   templateUrl: './institutional-teacher-results.component.html',
   styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
@@ -19,6 +19,7 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   readonly review = signal<Review | null>(null);
   readonly summarySelection = signal<{ evaluationId: number; title: string } | null>(null);
   readonly summary = signal<ReviewSummary | null>(null);
+  readonly overview = signal<Page<ResultOverview> | null>(null);
   gradeFields: Record<number, { score: number | null; feedback: string }> = {};
   overallFeedback = '';
   adjustmentAmount: number | null = null;
@@ -41,8 +42,16 @@ export class InstitutionalTeacherResultsComponent extends EvaluationView impleme
   ngOnInit(): void { this.load(); }
 
   load(after = 0): void {
-    this.run(this.api.catalog<AttemptRow>(this.scope(), 'reviewable-attempts', after), page => this.attempts.set(after
-      ? { ...page, items: [...(this.attempts()?.items ?? []), ...page.items] } : page));
+    this.run(this.api.catalog<AttemptRow>(this.scope(), 'reviewable-attempts', after), page => {
+      this.attempts.set(after ? { ...page, items: [...(this.attempts()?.items ?? []), ...page.items] } : page);
+      if (!after) this.loadOverview();
+    });
+  }
+
+  /** Resumen institucional por evaluación de la sección; se omite si el servidor no lo ofrece. */
+  loadOverview(after = 0): void {
+    this.run(this.api.resultsOverview(this.scope(), after), page => this.overview.set(after
+      ? { ...page, items: [...(this.overview()?.items ?? []), ...page.items] } : page), undefined, undefined, true);
   }
 
   openSummary(evaluationId: number, title: string): void {
