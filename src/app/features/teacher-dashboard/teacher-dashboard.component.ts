@@ -61,7 +61,7 @@ interface ShortcutCard {
               Hola, profesor(a) {{ firstName() }} <span class="main__wave">👋</span>
             </h1>
             <p class="main__subtitle">
-              @if (scope.current(); as current) { Aquí tienes el resumen de {{ current.className }} · {{ current.institutionName }}. }
+              @if (scope.current(); as current) { Aquí tienes el resumen de {{ scope.currentName() }} · {{ current.institutionName }}. }
               @else { Aquí tienes el resumen de tu clase. }
             </p>
           </div>
