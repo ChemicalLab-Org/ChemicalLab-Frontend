@@ -1,3 +1,4 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
@@ -20,7 +21,7 @@ import { TEACHER_NAV_ITEMS } from '../../../shared/components/sidebar/teacher-na
 @Component({
   selector: 'app-teacher-results',
   standalone: true,
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-results.component.scss'],
   template: `
     <div class="layout">
@@ -33,6 +34,7 @@ import { TEACHER_NAV_ITEMS } from '../../../shared/components/sidebar/teacher-na
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="reload()" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Resultados</h1>

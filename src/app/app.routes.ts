@@ -42,7 +42,6 @@ const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dash
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined],
-  ['docencia/resultados', 'results'],
   ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
@@ -130,6 +129,7 @@ export const routes: Routes = [
   { path: 'docencia/contenidos', redirectTo: 'teacher/concepts', pathMatch: 'full' },
   { path: 'docencia/pizarras', redirectTo: 'teacher/whiteboards', pathMatch: 'full' },
   { path: 'docencia/evaluaciones', redirectTo: 'teacher/evaluations', pathMatch: 'full' },
+  { path: 'docencia/resultados', redirectTo: 'teacher/results', pathMatch: 'full' },
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
@@ -156,8 +156,7 @@ export const routes: Routes = [
   {
     path: 'teacher/results',
     component: TeacherResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     // Carga diferida: el editor en vivo arrastra la dependencia WebSocket/STOMP, que se
@@ -180,14 +179,12 @@ export const routes: Routes = [
   {
     path: 'teacher/results/:evaluationId',
     component: TeacherEvaluationResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/evaluations/:evaluationId/results',
     component: TeacherEvaluationResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'admin-dashboard',

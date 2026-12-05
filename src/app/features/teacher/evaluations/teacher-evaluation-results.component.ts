@@ -1,3 +1,4 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -42,7 +43,7 @@ interface SectionFilterOption {
 @Component({
   selector: 'app-teacher-evaluation-results',
   standalone: true,
-  imports: [PaginationComponent,SidebarComponent],
+  imports: [PaginationComponent,SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-evaluation-results.component.scss'],
   template: `
     <div class="layout">
@@ -55,6 +56,7 @@ interface SectionFilterOption {
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="goBack()" />
         <button type="button" class="back-link" (click)="goBack()">
           <span class="material-icons">arrow_back</span> {{ backLabel }}
         </button>

@@ -1,8 +1,9 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import { Observable, map, of } from 'rxjs';
 import { InstitutionalEvaluationsAdapter } from './institutional-evaluations.adapter';
 import { TeacherScopeService } from './teacher-scope.service';
+import { InstitutionalResultsAdapter } from './institutional-results.adapter';
 import { environment } from '../../../environments/environment';
 import {
   AssignEvaluationRequest,
@@ -36,6 +37,7 @@ export class TeacherEvaluationsService {
   private readonly http = inject(HttpClient);
   private readonly scope = inject(TeacherScopeService);
   private readonly institutional = inject(InstitutionalEvaluationsAdapter);
+  private readonly results = inject(InstitutionalResultsAdapter);
   private readonly baseUrl = `${environment.apiUrl}/evaluations/teacher`;
 
   /** Lista las evaluaciones del docente autenticado. */
@@ -148,6 +150,7 @@ export class TeacherEvaluationsService {
   getEvaluationResults(
     evaluationId: number
   ): Observable<TeacherEvaluationResultsResponse> {
+    if (this.scope.teacherMode) return this.results.results(evaluationId);
     return this.http.get<TeacherEvaluationResultsResponse>(
       `${this.baseUrl}/${evaluationId}/results`
     );
@@ -157,6 +160,7 @@ export class TeacherEvaluationsService {
   getEvaluationResultsSummary(
     evaluationId: number
   ): Observable<TeacherEvaluationResultsSummaryResponse> {
+    if (this.scope.teacherMode) return this.results.results(evaluationId).pipe(map(({ results: _rows, ...summary }) => summary));
     return this.http.get<TeacherEvaluationResultsSummaryResponse>(
       `${this.baseUrl}/${evaluationId}/results/summary`
     );
@@ -166,6 +170,7 @@ export class TeacherEvaluationsService {
   getTeacherAttemptResult(
     attemptId: number
   ): Observable<TeacherAttemptResultDetailResponse> {
+    if (this.scope.teacherMode) return this.results.attempt(attemptId);
     return this.http.get<TeacherAttemptResultDetailResponse>(
       `${this.baseUrl}/attempts/${attemptId}/result`
     );
@@ -177,6 +182,7 @@ export class TeacherEvaluationsService {
    * Solo de intentos de evaluaciones propias; no incluye respuestas ni claves.
    */
   getAttemptTraceability(attemptId: number,page=0): Observable<AttemptTraceabilityResponse> {
+    if (this.scope.teacherMode) return this.results.traceability(attemptId);
     return this.http.get<AttemptTraceabilityResponse>(
       `${this.baseUrl}/attempts/${attemptId}/traceability`, {params:{page,size:25}}
     );
@@ -186,11 +192,13 @@ export class TeacherEvaluationsService {
 
   /** Bandeja de intentos del docente pendientes de revisión manual. */
   listPendingManualReview(): Observable<PendingReviewAttemptResponse[]> {
+    if (this.scope.teacherMode) return of([]);
     return this.http.get<PendingReviewAttemptResponse[]>(`${this.baseUrl}/manual-review`);
   }
 
   /** Detalle de un intento para revisar sus respuestas abiertas. */
   getAttemptReview(attemptId: number): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.review(attemptId);
     return this.http.get<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/review`
     );
@@ -202,6 +210,7 @@ export class TeacherEvaluationsService {
     answerId: number,
     request: ManualGradeRequest
   ): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.grade(attemptId, answerId, request);
     return this.http.patch<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/answers/${answerId}/manual-grade`,
       request
@@ -210,6 +219,7 @@ export class TeacherEvaluationsService {
 
   /** Marca la revisión como completa y recalcula la nota (no cierra la calificación). */
   completeReview(attemptId: number): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.complete(attemptId);
     return this.http.patch<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/complete-review`,
       {}
@@ -223,6 +233,7 @@ export class TeacherEvaluationsService {
     attemptId: number,
     request: CreateAdjustmentRequest
   ): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.addAdjustment(attemptId, request);
     return this.http.post<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/adjustments`,
       request
@@ -234,6 +245,7 @@ export class TeacherEvaluationsService {
     attemptId: number,
     adjustmentId: number
   ): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.removeAdjustment(attemptId, adjustmentId);
     return this.http.delete<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/adjustments/${adjustmentId}`
     );
@@ -244,6 +256,7 @@ export class TeacherEvaluationsService {
     attemptId: number,
     request: UpdateAttemptFeedbackRequest
   ): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.feedback(attemptId, request);
     return this.http.patch<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/feedback`,
       request
@@ -252,6 +265,7 @@ export class TeacherEvaluationsService {
 
   /** Cierra la calificación del intento: fija la nota final y la deja visible al estudiante. */
   closeGrade(attemptId: number): Observable<TeacherAttemptReviewResponse> {
+    if (this.scope.teacherMode) return this.results.close(attemptId);
     return this.http.patch<TeacherAttemptReviewResponse>(
       `${this.baseUrl}/attempts/${attemptId}/close-grade`,
       {}
