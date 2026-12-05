@@ -22,13 +22,17 @@
         placeholder="Título"></label>
       <label>Estado<select class="select" [ngModel]="status()" (ngModelChange)="status.set($event)">
         <option value="">Todas</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicadas</option>
+        <option value="ARCHIVED">Archivadas</option>
       </select></label>
     </div>
     <div class="workspace-grid">
       @for (row of filtered(); track row.revisionId) {
         <article class="card workspace-card">
-          <div><span class="badge" [class.badge-warning]="row.status === 'DRAFT'" [class.badge-success]="row.status === 'PUBLISHED'">
-            {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicada' }}</span></div>
+          <div>
+            @if (row.archived) { <span class="badge badge-neutral">Archivada</span> }
+            @else { <span class="badge" [class.badge-warning]="row.status === 'DRAFT'" [class.badge-success]="row.status === 'PUBLISHED'">
+              {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicada' }}</span> }
+          </div>
           <h2>{{ row.title }}</h2>
           <p class="workspace-meta">Revisión {{ row.revisionNumber }}</p>
           <div class="actions">
@@ -38,6 +42,7 @@
               <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="createSuccessor(row)">Crear nueva revisión</button>
             }
             @if (row.canAssign) { <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="openAssignment(row)">Asignar</button> }
+            @if (row.canArchive) { <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="archive(row)">Archivar</button> }
           </div>
         </article>
       }
@@ -52,6 +57,39 @@
     @if (page.nextAfter !== null) {
       <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadRevisions(page.nextAfter)">Más evaluaciones</button>
     }
+  }
+  @if (deliveries(); as list) {
+    <section class="workspace-section" aria-labelledby="evaluation-deliveries-title">
+      <h2 id="evaluation-deliveries-title">Asignaciones de la sección</h2>
+      @if (list.items.length) {
+        <div class="table-container">
+          <table class="table">
+            <thead><tr><th>Evaluación</th><th>Ventana</th><th>Estudiantes</th><th>Intentos</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              @for (delivery of list.items; track delivery.deliveryId) {
+                <tr>
+                  <td>{{ delivery.title }} <span class="workspace-meta">· Revisión {{ delivery.revisionNumber }}</span></td>
+                  <td><span class="nowrap">{{ delivery.startsAt | date: 'dd/MM/yyyy HH:mm' }}</span> –
+                    <span class="nowrap">{{ delivery.dueAt ? (delivery.dueAt | date: 'dd/MM/yyyy HH:mm') : 'Sin vencimiento' }}</span></td>
+                  <td>{{ delivery.recipients }}</td>
+                  <td>{{ delivery.attempts }}</td>
+                  <td><span class="badge" [class.badge-neutral]="delivery.withdrawn || delivery.archived"
+                    [class.badge-success]="deliveryState(delivery) === 'Abierta'">{{ deliveryState(delivery) }}</span></td>
+                  <td>@if (delivery.canWithdraw) {
+                    <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="withdraw(delivery)">Retirar</button>
+                  }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (list.nextAfter !== null) {
+          <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadDeliveries(list.nextAfter)">Más asignaciones</button>
+        }
+      } @else {
+        <p class="workspace-meta">Todavía no hay evaluaciones asignadas en esta sección.</p>
+      }
+    </section>
   }
   @if (creating() || draft() || assignment()) {
     <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="evaluation-editor-title"
@@ -85,6 +123,9 @@
         <label>Tema <input class="input" name="topic" [(ngModel)]="current.payload.resource.topic" maxlength="120"></label>
         <label>Descripción <textarea class="textarea" name="description" [(ngModel)]="current.payload.resource.description" maxlength="1000"></textarea></label>
         <label>Instrucciones <textarea class="textarea" name="instructions" [(ngModel)]="current.payload.resource.instructions" maxlength="2000"></textarea></label>
+        <label>Intentos máximos
+          <input class="input" type="number" name="maxAttempts" [(ngModel)]="current.payload.resource.max_attempts" required min="1" max="10" step="1">
+        </label>
         <label>Tiempo límite en minutos
           <input class="input" type="number" name="timeLimit" [(ngModel)]="current.payload.resource.time_limit_minutes" min="1" max="240" step="1">
         </label>
@@ -97,6 +138,7 @@
           <label><span><input type="checkbox" name="randomize" [(ngModel)]="current.payload.resource.randomize_questions"> Orden aleatorio</span></label>
           <label><span><input type="checkbox" name="periodicTable" [(ngModel)]="current.payload.resource.allow_periodic_table"> Permitir tabla periódica</span></label>
           <label><span><input type="checkbox" name="calculator" [(ngModel)]="current.payload.resource.allow_chemical_calculator"> Permitir calculadora química</span></label>
+          <label><span><input type="checkbox" name="trackTabExit" [(ngModel)]="current.payload.resource.track_tab_exit"> Registrar salidas de pestaña</span></label>
         </div>
         @for (question of current.payload.questions; track question.id) {
           <fieldset>
@@ -154,6 +196,12 @@
           <label>Vencimiento (hora local)<input type="datetime-local" name="dueAt" [(ngModel)]="dueAt" required></label>
         </div>
         @if (enrollments(); as page) {
+          @if (page.items.length) {
+            <div class="actions">
+              <button class="btn btn-secondary btn-sm" type="button" (click)="selectAllRecipients()">Seleccionar toda la sección</button>
+              @if (recipients().size) { <button class="btn btn-ghost btn-sm" type="button" (click)="clearRecipients()">Quitar selección</button> }
+            </div>
+          }
           @for (entry of page.items; track entry.enrollmentId) {
             <div>
               <input type="checkbox" [id]="'enrollment-' + entry.enrollmentId"

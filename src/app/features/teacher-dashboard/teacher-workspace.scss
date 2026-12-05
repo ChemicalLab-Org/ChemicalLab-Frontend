@@ -77,6 +77,11 @@
   }
 
   .workspace-meta { color: var(--color-neutral-600); font-size: var(--text-sm); }
+  .workspace-section {
+    margin-top: var(--space-8);
+    > h2 { margin: 0 0 var(--space-3); font-size: var(--text-xl); }
+  }
+  .workspace-section--first { margin: 0 0 var(--space-6); }
   .results-summary {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
@@ -90,6 +95,7 @@
     dd { margin: var(--space-1) 0 0; font-weight: 700; }
   }
   .table td { overflow-wrap: anywhere; }
+  .table .nowrap { white-space: nowrap; overflow-wrap: normal; }
 
   @media (max-width: 640px) {
     .page-header { align-items: flex-start; flex-direction: column; margin-bottom: var(--space-5); }

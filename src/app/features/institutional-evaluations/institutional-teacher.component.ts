@@ -1,16 +1,16 @@
 import { Component, OnInit, computed, input, signal } from '@angular/core';
-import { NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
 import { InstitutionalTeacherResultsComponent } from './institutional-teacher-results.component';
 import {
-  ClassChoice, Draft, DraftOption, DraftPayload, DraftQuestion,
+  ClassChoice, ClassDelivery, Draft, DraftOption, DraftPayload, DraftQuestion,
   EnrollmentRow, EvaluationView, Page, RevisionReceipt, RevisionRow,
 } from './catalog-api';
 
 @Component({
   selector: 'app-institutional-teacher',
-  imports: [FormsModule, NgTemplateOutlet, TeacherDialogDirective, InstitutionalTeacherResultsComponent],
+  imports: [FormsModule, NgTemplateOutlet, DatePipe, TeacherDialogDirective, InstitutionalTeacherResultsComponent],
   templateUrl: './institutional-teacher.component.html',
   styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
@@ -23,7 +23,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   readonly search = signal('');
   readonly status = signal('');
   readonly filtered = computed(() => (this.revisions()?.items ?? []).filter(row =>
-    (!this.status() || row.status === this.status()) &&
+    (!this.status() || (this.status() === 'ARCHIVED' ? !!row.archived : !row.archived && row.status === this.status())) &&
     row.title.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
   ));
   readonly draft = signal<Draft | null>(null);
@@ -31,6 +31,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   readonly enrollments = signal<Page<EnrollmentRow> | null>(null);
   readonly recipients = signal<Set<number>>(new Set());
   readonly message = signal('');
+  readonly deliveries = signal<Page<ClassDelivery> | null>(null);
   newTitle = '';
   newMaximum = 1;
   startsAt = '';
@@ -47,8 +48,53 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   }
 
   loadRevisions(after = 0): void {
-    this.run(this.api.catalog<RevisionRow>(this.scope(), 'revisions', after), page => this.revisions.set(after
-      ? { ...page, items: [...(this.revisions()?.items ?? []), ...page.items] } : page));
+    this.run(this.api.catalog<RevisionRow>(this.scope(), 'revisions', after), page => {
+      this.revisions.set(after ? { ...page, items: [...(this.revisions()?.items ?? []), ...page.items] } : page);
+      if (!after) this.loadDeliveries();
+    });
+  }
+
+  /** Entregas de la sección con su estado; un servidor sin el contrato de cierres responde 404 y la lista se omite. */
+  loadDeliveries(after = 0): void {
+    this.run(this.api.classDeliveries(this.scope(), after), page => this.deliveries.set(after
+      ? { ...page, items: [...(this.deliveries()?.items ?? []), ...page.items] } : page),
+      undefined, undefined, true);
+  }
+
+  archive(row: RevisionRow): void {
+    if (!globalThis.confirm(`¿Archivar «${row.title}»? Ya no se podrá editar ni asignar. Los estudiantes que no la iniciaron `
+      + 'dejarán de verla; quien tenga un intento en curso puede terminarlo dentro de su plazo.')) return;
+    this.resetDetails();
+    this.run(this.api.archive(this.scope(), row.evaluationId), () => {
+      this.message.set('Evaluación archivada.');
+      this.loadRevisions();
+    }, undefined, 'La evaluación ya estaba archivada.');
+  }
+
+  withdraw(delivery: ClassDelivery): void {
+    if (!globalThis.confirm(`¿Retirar la asignación de «${delivery.title}»? Los estudiantes que no la iniciaron dejarán de verla. `
+      + 'Los intentos en curso pueden terminar dentro de su plazo. Para volver a asignarla, crea una nueva revisión.')) return;
+    this.resetDetails();
+    this.run(this.api.withdraw(this.scope(), delivery), () => {
+      this.message.set('Asignación retirada.');
+      this.loadRevisions();
+    }, undefined, 'La asignación ya estaba retirada o la evaluación archivada.');
+  }
+
+  deliveryState(delivery: ClassDelivery): string {
+    if (delivery.archived) return 'Archivada';
+    if (delivery.withdrawn) return 'Retirada';
+    const now = Date.now();
+    if (Date.parse(delivery.startsAt) > now) return 'Programada';
+    return delivery.dueAt && Date.parse(delivery.dueAt) <= now ? 'Vencida' : 'Abierta';
+  }
+
+  clearRecipients(): void { this.recipients.set(new Set()); }
+
+  /** Selecciona todas las matrículas cargadas (hasta el máximo de 100 por entrega). */
+  selectAllRecipients(): void {
+    const loaded = this.enrollments()?.items ?? [];
+    this.recipients.set(new Set(loaded.slice(0, 100).map(entry => entry.enrollmentId)));
   }
 
   create(): void {
@@ -197,6 +243,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   protected override clearRestricted(): void {
     this.resetDetails();
     this.revisions.set(null);
+    this.deliveries.set(null);
   }
 
   private closeDialog(): void {

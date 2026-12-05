@@ -15,6 +15,7 @@
         placeholder="Título o categoría"></label>
       <label>Estado<select class="select" [ngModel]="revisionStatus()" (ngModelChange)="revisionStatus.set($event)">
         <option value="">Todos</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicados</option>
+        <option value="ARCHIVED">Archivados</option>
       </select></label>
     </div>
     @if (!busy() && !error() && !filtered().length) {
@@ -29,8 +30,9 @@
         <li class="card workspace-card">
           <div class="controls">
             <span class="badge badge-neutral">{{ row.category }}</span>
-            <span class="badge" [class.badge-success]="row.status === 'PUBLISHED'" [class.badge-warning]="row.status === 'DRAFT'">
-              {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicado' }}</span>
+            @if (row.archived) { <span class="badge badge-neutral">Archivado</span> }
+            @else { <span class="badge" [class.badge-success]="row.status === 'PUBLISHED'" [class.badge-warning]="row.status === 'DRAFT'">
+              {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicado' }}</span> }
           </div>
           <h2>{{ row.title }}</h2>
           <p class="workspace-meta">Revisión {{ row.number }} @if (row.assigned) { · Asignado a esta sección }</p>
@@ -49,10 +51,45 @@
             @if (row.status === 'PUBLISHED' && row.canAssign && !row.assigned) {
               <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="transition(row, 'assign')">Asignar a esta sección</button>
             }
+            @if (row.canArchive) {
+              <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="archive(row)">Archivar</button>
+            }
           </div>
         </li>
       }
     </ul>
+    @if (deliveries(); as list) {
+      <section class="workspace-section" aria-labelledby="content-deliveries-title">
+        <h2 id="content-deliveries-title">Asignaciones de la sección</h2>
+        @if (list.items.length) {
+          <div class="table-container">
+            <table class="table">
+              <thead><tr><th>Contenido</th><th>Asignado</th><th>Estudiantes</th><th>Estado</th><th>Acción</th></tr></thead>
+              <tbody>
+                @for (delivery of list.items; track delivery.deliveryId) {
+                  <tr>
+                    <td>{{ delivery.title }} <span class="workspace-meta">· {{ delivery.category }} · Revisión {{ delivery.number }}</span></td>
+                    <td class="nowrap">{{ delivery.assignedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td>{{ delivery.recipients }}</td>
+                    <td><span class="badge" [class.badge-neutral]="delivery.withdrawn || delivery.archived"
+                      [class.badge-success]="!delivery.withdrawn && !delivery.archived">
+                      {{ delivery.archived ? 'Archivado' : delivery.withdrawn ? 'Retirado' : 'Vigente' }}</span></td>
+                    <td>@if (delivery.canWithdraw) {
+                      <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="withdraw(delivery)">Retirar</button>
+                    }</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (list.nextAfter !== null) {
+            <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadDeliveries(list.nextAfter)">Más asignaciones</button>
+          }
+        } @else {
+          <p class="workspace-meta">Todavía no hay contenidos asignados en esta sección.</p>
+        }
+      </section>
+    }
   } @else {
     <h2>Contenidos asignados</h2>
     @if (!busy() && !error() && !assigned().length) { <p>No hay contenidos asignados a tu matrícula.</p> }
