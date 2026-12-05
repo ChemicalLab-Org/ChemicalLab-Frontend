@@ -40,9 +40,9 @@ const accessSetup = () => import('./features/auth/change-password/change-passwor
 const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dashboard.component')
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
-  ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
+  ['teacher-dashboard', undefined], ['docencia/contenidos', 'contents'],
   ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
-  ['docencia/contrasenas', 'passwords'], ['docencia/tabla-periodica', 'periodic-table'],
+  ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
   path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
@@ -123,16 +123,19 @@ export const routes: Routes = [
     data: { roles: ['ESTUDIANTE'] },
   },
   ...teacherRoutes,
+  // Rutas institucionales anteriores: las pantallas docentes originales atienden también al panel institucional.
+  { path: 'docencia/estudiantes', redirectTo: 'teacher/students', pathMatch: 'full' },
+  { path: 'docencia/contrasenas', redirectTo: 'teacher/passwords', pathMatch: 'full' },
   {
     path: 'teacher/students',
     component: TeacherStudentsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/passwords',
     component: TeacherPasswordsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherRouteRedirect, roleGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard],
     data: { roles: ['DOCENTE'] },
   },
   {

@@ -17,12 +17,10 @@ export const TEACHER_NAV_ITEMS: readonly SidebarNavItem[] = [
 ];
 
 export const INSTITUTIONAL_TEACHER_ROUTES: Readonly<Record<string, string>> = {
-  '/teacher/students': '/docencia/estudiantes',
   '/teacher/concepts': '/docencia/contenidos',
   '/teacher/evaluations': '/docencia/evaluaciones',
   '/teacher/results': '/docencia/resultados',
   '/teacher/whiteboards': '/docencia/pizarras',
-  '/teacher/passwords': '/docencia/contrasenas',
   '/periodic-table': '/docencia/tabla-periodica',
   '/compounds': '/docencia/formacion-compuestos',
 };

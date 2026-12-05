@@ -1,3 +1,4 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { passwordPolicyValidator, PASSWORD_GUIDANCE } from "../../../shared/utils/password-policy";
 import { Component, computed, inject, signal } from '@angular/core';
@@ -28,7 +29,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 @Component({
   selector: 'app-teacher-passwords',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent],
+  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-passwords.component.scss'],
   template: `
     <div class="layout">
@@ -41,6 +42,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="changePage(0)" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Restablecer contraseñas</h1>
