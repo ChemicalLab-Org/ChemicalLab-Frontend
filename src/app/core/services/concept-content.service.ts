@@ -1,6 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
+import { InstitutionalConceptsAdapter } from './institutional-concepts.adapter';
+import { TeacherScopeService } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 import {
   AssignConceptContentRequest,
@@ -19,20 +21,25 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ConceptContentService {
   private readonly http = inject(HttpClient);
+  private readonly scope = inject(TeacherScopeService);
+  private readonly institutional = inject(InstitutionalConceptsAdapter);
   private readonly baseUrl = `${environment.apiUrl}/concepts/teacher`;
 
   /** Lista los contenidos conceptuales del docente autenticado. */
   listTeacherConcepts(): Observable<ConceptContentResponse[]> {
+    if (this.scope.teacherMode) return this.institutional.list();
     return this.http.get<ConceptContentResponse[]>(this.baseUrl);
   }
 
   /** Categorías sugeridas (catálogo por defecto + las ya usadas por el docente). */
   listCategorySuggestions(): Observable<string[]> {
+    if (this.scope.teacherMode) return this.institutional.categories();
     return this.http.get<string[]>(`${this.baseUrl}/categories`);
   }
 
   /** Obtiene el detalle de un contenido propio del docente. */
   getTeacherConcept(conceptId: number): Observable<ConceptContentResponse> {
+    if (this.scope.teacherMode) return this.institutional.get(conceptId);
     return this.http.get<ConceptContentResponse>(`${this.baseUrl}/${conceptId}`);
   }
 
@@ -40,6 +47,7 @@ export class ConceptContentService {
   createConcept(
     request: CreateConceptContentRequest
   ): Observable<ConceptContentResponse> {
+    if (this.scope.teacherMode) return this.institutional.create(request);
     return this.http.post<ConceptContentResponse>(this.baseUrl, request);
   }
 
@@ -48,6 +56,7 @@ export class ConceptContentService {
     conceptId: number,
     request: UpdateConceptContentRequest
   ): Observable<ConceptContentResponse> {
+    if (this.scope.teacherMode) return this.institutional.update(conceptId, request);
     return this.http.put<ConceptContentResponse>(
       `${this.baseUrl}/${conceptId}`,
       request
@@ -56,6 +65,7 @@ export class ConceptContentService {
 
   /** Publica un contenido (DRAFT → PUBLISHED). */
   publishConcept(conceptId: number): Observable<ConceptContentResponse> {
+    if (this.scope.teacherMode) return this.institutional.publish(conceptId);
     return this.http.patch<ConceptContentResponse>(
       `${this.baseUrl}/${conceptId}/publish`,
       {}
@@ -64,6 +74,7 @@ export class ConceptContentService {
 
   /** Archiva un contenido (DRAFT o PUBLISHED → ARCHIVED). */
   archiveConcept(conceptId: number): Observable<ConceptContentResponse> {
+    if (this.scope.teacherMode) return this.institutional.archive(conceptId);
     return this.http.patch<ConceptContentResponse>(
       `${this.baseUrl}/${conceptId}/archive`,
       {}
@@ -75,6 +86,7 @@ export class ConceptContentService {
     conceptId: number,
     request: AssignConceptContentRequest
   ): Observable<ConceptAssignmentResponse> {
+    if (this.scope.teacherMode) return this.institutional.assign(conceptId, request);
     return this.http.post<ConceptAssignmentResponse>(
       `${this.baseUrl}/${conceptId}/assignments`,
       request
@@ -86,6 +98,7 @@ export class ConceptContentService {
     conceptId: number,
     assignmentId: number
   ): Observable<ConceptAssignmentResponse> {
+    if (this.scope.teacherMode) return this.institutional.withdraw(conceptId, assignmentId);
     return this.http.patch<ConceptAssignmentResponse>(
       `${this.baseUrl}/${conceptId}/assignments/${assignmentId}/deactivate`,
       {}

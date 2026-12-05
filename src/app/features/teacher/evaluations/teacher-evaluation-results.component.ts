@@ -1,4 +1,6 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
+import { GradeLabelPipe, groupLabel } from '../../../shared/pipes/grade-label.pipe';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
@@ -42,7 +44,7 @@ interface SectionFilterOption {
 @Component({
   selector: 'app-teacher-evaluation-results',
   standalone: true,
-  imports: [PaginationComponent,SidebarComponent],
+  imports: [GradeLabelPipe, PaginationComponent,SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-evaluation-results.component.scss'],
   template: `
     <div class="layout">
@@ -55,6 +57,7 @@ interface SectionFilterOption {
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="goBack()" />
         <button type="button" class="back-link" (click)="goBack()">
           <span class="material-icons">arrow_back</span> {{ backLabel }}
         </button>
@@ -132,7 +135,7 @@ interface SectionFilterOption {
                 />
               </div>
 
-              @if (sections().length > 0) {
+              @if (sections().length > 1) {
                 <select class="input toolbar__select" (change)="onSection($event)">
                   <option value="">Todas las secciones</option>
                   @for (section of sections(); track section.key) {
@@ -193,7 +196,7 @@ interface SectionFilterOption {
                             <span class="student__code">{{ r.studentCode }}</span>
                           </div>
                         </td>
-                        <td>{{ r.grade }} "{{ r.section }}"</td>
+                        <td>{{ r.grade | gradeLabel }} "{{ r.section }}"</td>
                         <td>N.° {{ r.attemptNumber }}</td>
                         <td class="text-mono">{{ formatScore(r.score) }} / {{ formatScore(r.maxScore ?? d.maxScore) }}</td>
                         <td>
@@ -288,7 +291,7 @@ interface SectionFilterOption {
                 <div>
                   <span class="detail-head__name">{{ dt.studentName }}</span>
                   <span class="detail-head__meta">
-                    {{ dt.studentCode }} · {{ dt.grade }} "{{ dt.section }}" · Intento N.° {{ dt.attemptNumber }}
+                    {{ dt.studentCode }} · {{ dt.grade | gradeLabel }} "{{ dt.section }}" · Intento N.° {{ dt.attemptNumber }}
                   </span>
                 </div>
                 <div class="detail-head__score">
@@ -450,7 +453,7 @@ interface SectionFilterOption {
                 <div>
                   <span class="detail-head__name">{{ rv.studentName }}</span>
                   <span class="detail-head__meta">
-                    {{ rv.studentCode }} · {{ rv.grade }} "{{ rv.section }}" · Intento N.° {{ rv.attemptNumber }}
+                    {{ rv.studentCode }} · {{ rv.grade | gradeLabel }} "{{ rv.section }}" · Intento N.° {{ rv.attemptNumber }}
                   </span>
                 </div>
                 <div class="detail-head__score">
@@ -751,7 +754,7 @@ export class TeacherEvaluationResultsComponent implements OnInit {
         key,
         grade: r.grade,
         section: r.section,
-        label: `${r.grade}° ${r.section}`,
+        label: groupLabel(r.grade, r.section),
       });
     }
     return [...sections.values()].sort(

@@ -3,6 +3,7 @@ import { Directive, DestroyRef, Injectable, inject, signal } from '@angular/core
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { InstitutionContextService } from '../../core/services/institution-context.service';
 
 export interface Page<T> { items: T[]; nextAfter: number | null; }
 export interface ClassSummary { students: number; createdEvaluations: number; openEvaluations: number }
@@ -32,8 +33,60 @@ export interface RevisionRow extends RevisionKey {
   canEdit: boolean;
   canPublish: boolean;
   canAssign: boolean;
+  canCreateSuccessor: boolean;
+  /** Archivada: no admite cambios ni asignaciones nuevas. Ausente en servidores anteriores. */
+  archived?: boolean;
+  canArchive?: boolean;
 }
+/** Entrega de una evaluación en la sección, con su estado de retiro. */
+export interface ClassDelivery extends DeliveryKey {
+  revisionNumber: number;
+  title: string;
+  startsAt: string;
+  dueAt: string | null;
+  recipients: number;
+  attempts: number;
+  withdrawn: boolean;
+  archived: boolean;
+  canWithdraw: boolean;
+}
+/** Resumen por evaluación de los resultados de la sección. */
+export interface ResultOverview {
+  evaluationId: number;
+  title: string;
+  deliveries: number;
+  recipients: number;
+  attempts: number;
+  pendingReview: number;
+  graded: number;
+  average: number | null;
+  averagePercentage: number | null;
+  approved: number;
+  failed: number;
+  archived: boolean;
+}
+export interface ClosureReceipt { operationId: string; kind: 'ARCHIVE' | 'WITHDRAW'; evaluationId: number; deliveryId: number | null; }
 export interface EnrollmentRow { enrollmentId: number; student: string; }
+export interface RosterStudent { enrollmentId: number; displayName: string; username: string; }
+export interface TeacherRoles {
+  teacher: boolean;
+  student: boolean;
+  schoolAdministrator: boolean;
+  teacherSchools: number;
+  teacherSchoolName: string | null;
+  /** Colegios con rol docente y su estado (activo, suspendido o sin vigencia). */
+  schools?: { institutionId: number; name: string; status: 'ACTIVE' | 'SUSPENDED' | 'EXPIRED' }[];
+}
+export interface ReviewSummary {
+  attempts: number;
+  graded: number;
+  average: number | null;
+  averagePercentage: number | null;
+  highest: number | null;
+  lowest: number | null;
+  approved: number;
+  failed: number;
+}
 export interface AttemptRow extends DeliveryKey {
   attemptId: number;
   title: string;
@@ -49,7 +102,9 @@ export interface DraftQuestion {
   points: number;
   order_index: number;
   required: boolean;
+  active?: boolean;
   expected_answer?: string;
+  explanation?: string;
 }
 export interface DraftOption {
   id: number;
@@ -57,9 +112,22 @@ export interface DraftOption {
   option_text: string;
   order_index: number;
   correct: boolean;
+  active?: boolean;
 }
 export interface DraftPayload {
-  resource: { title: string; max_attempts: number; question_display_mode: 'ALL_AT_ONCE' | 'ONE_BY_ONE' };
+  resource: {
+    title: string;
+    max_attempts: number;
+    question_display_mode: 'ALL_AT_ONCE' | 'ONE_BY_ONE';
+    topic?: string;
+    description?: string;
+    instructions?: string;
+    time_limit_minutes?: number | null;
+    randomize_questions?: boolean;
+    allow_chemical_calculator?: boolean;
+    allow_periodic_table?: boolean;
+    track_tab_exit?: boolean;
+  };
   questions: DraftQuestion[];
   options: DraftOption[];
 }
@@ -89,6 +157,8 @@ export interface Review {
   status: string;
   finalScore: number | null;
   gradeClosed: boolean;
+  overallFeedback?: string | null;
+  adjustments?: { id: number; amount: number; reason: string; active: boolean }[];
   openAnswers: {
     answerId: number;
     questionText: string;
@@ -123,8 +193,8 @@ export class InstitutionalCatalogApi {
     return this.page(`${this.root}/evaluation-catalog/NEW/v1/classes`, after);
   }
 
-  teacherSchools(): Observable<{ teacherSchools: number }> {
-    return this.http.get<{ teacherSchools: number }>(`${environment.apiUrl}/institution-administration/v1/roles`);
+  teacherSchools(): Observable<TeacherRoles> {
+    return this.http.get<TeacherRoles>(`${environment.apiUrl}/institution-administration/v1/roles`);
   }
 
   rosterSummary(scope: ClassChoice): Observable<ClassSummary> {
@@ -133,6 +203,40 @@ export class InstitutionalCatalogApi {
 
   addStudent(scope: ClassChoice, command: object): Observable<{ membershipId: number; username: string }> {
     return this.http.post<{ membershipId: number; username: string }>(`${this.base(scope)}/roster/v1/students`, command);
+  }
+
+  rosterStudents(scope: ClassChoice, after = 0): Observable<Page<RosterStudent>> {
+    return this.page(`${this.base(scope)}/roster/v1/students`, after);
+  }
+
+  usernameAvailability(scope: ClassChoice, username: string): Observable<{ available: boolean }> {
+    return this.http.post<{ available: boolean }>(`${this.base(scope)}/roster/v1/username-availability`, { username });
+  }
+
+  resetRosterPassword(scope: ClassChoice, enrollmentId: number, command: { operationId: string; temporaryPassword: string }) {
+    return this.http.post<{ membershipId: number; username: string }>(
+      `${this.base(scope)}/roster/v1/students/${enrollmentId}/temporary-password`, command,
+    );
+  }
+
+  reviewSummary(scope: ClassChoice, evaluationId: number): Observable<ReviewSummary> {
+    return this.read<ReviewSummary>(`${this.base(scope)}/evaluation-catalog/NEW/v1/evaluations/${evaluationId}/review-summary`);
+  }
+
+  classDeliveries(scope: ClassChoice, after = 0): Observable<Page<ClassDelivery>> {
+    return this.catalog<ClassDelivery>(scope, 'deliveries', after);
+  }
+
+  resultsOverview(scope: ClassChoice, after = 0): Observable<Page<ResultOverview>> {
+    return this.catalog<ResultOverview>(scope, 'results-overview', after);
+  }
+
+  archive(scope: ClassChoice, evaluationId: number): Observable<ClosureReceipt> {
+    return this.command<ClosureReceipt>('POST', `${this.authoring(scope)}/${evaluationId}/archive`);
+  }
+
+  withdraw(scope: ClassChoice, delivery: DeliveryKey): Observable<ClosureReceipt> {
+    return this.command<ClosureReceipt>('POST', `${this.assigning(scope, delivery)}/${delivery.deliveryId}/withdraw`);
   }
 
   catalog<T>(scope: ClassChoice, suffix: string, after = 0): Observable<Page<T>> {
@@ -173,23 +277,32 @@ export class InstitutionalCatalogApi {
 @Directive()
 export abstract class EvaluationView {
   protected readonly api = inject(InstitutionalCatalogApi);
+  protected readonly institutionContext = inject(InstitutionContextService);
   private readonly destroyRef = inject(DestroyRef);
   readonly busy = signal(false);
   readonly error = signal('');
   readonly retry = signal<(() => void) | null>(null);
 
-  protected run<T>(request: Observable<T>, accept: (value: T) => void, forbidden?: string): void {
+  /**
+   * Ejecuta una consulta o un comando de la vista. {@code optional} marca una consulta complementaria
+   * (por ejemplo, de un contrato que el servidor puede no tener instalado): su 404 se ignora sin vaciar la vista.
+   */
+  protected run<T>(request: Observable<T>, accept: (value: T) => void, forbidden?: string, conflict?: string,
+                   optional = false): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
     this.retry.set(null);
+    // Respuesta etiquetada con el colegio, la sección y la generación vigentes al pedirla.
+    const tag = this.institutionContext.tag();
     request.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (value) => {
         this.busy.set(false);
-        accept(value);
+        if (this.institutionContext.isCurrent(tag)) accept(value);
       },
       error: (failure: { status?: number; error?: { code?: string } }) => {
         this.busy.set(false);
+        if (!this.institutionContext.isCurrent(tag)) return;
         if (failure.status === 403) {
           if (failure.error?.code === 'ACADEMIC_AUTHORIZATION_REQUIRED' || failure.error?.code === 'AGREEMENTS_REQUIRED') {
             this.error.set('Este colegio tiene una condición de acceso pendiente. Contacta con su administrador. Puedes seleccionar otro colegio disponible.');
@@ -198,15 +311,16 @@ export abstract class EvaluationView {
           }
           if (!forbidden) this.clearRestricted();
         } else if (failure.status === 404) {
+          if (optional) return;
           this.error.set('El recorrido institucional no está habilitado en este entorno.');
           this.clearRestricted();
         } else if (failure.status === 409) {
-          this.error.set('El estado cambió. Vuelve a consultar antes de repetir la operación.');
+          this.error.set(conflict ?? 'El estado cambió. Vuelve a consultar antes de repetir la operación.');
         } else if (failure.status === 400 || failure.status === 413) {
           this.error.set('Revisa los datos y los límites del formulario.');
         } else if (failure.status !== 401) {
           this.error.set('No se pudo confirmar la operación. Puedes repetir la misma solicitud.');
-          this.retry.set(() => this.run(request, accept, forbidden));
+          this.retry.set(() => this.run(request, accept, forbidden, conflict, optional));
         }
       },
     });

@@ -1,5 +1,7 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { passwordPolicyValidator, PASSWORD_GUIDANCE } from "../../../shared/utils/password-policy";
+import { GradeLabelPipe } from '../../../shared/pipes/grade-label.pipe';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -28,7 +30,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 @Component({
   selector: 'app-teacher-passwords',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent],
+  imports: [GradeLabelPipe, PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-passwords.component.scss'],
   template: `
     <div class="layout">
@@ -41,6 +43,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
       />
 
       <main class="main">
+        <app-teacher-scope (changed)="changePage(0)" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Restablecer contraseñas</h1>
@@ -127,7 +130,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                       </div>
                     </td>
                     <td class="text-mono code-cell">{{ s.studentCode }}</td>
-                    <td>{{ s.grade }}°</td>
+                    <td>{{ s.grade | gradeLabel }}</td>
                     <td><span class="badge badge-neutral">{{ s.section }}</span></td>
                     <td>
                       @if (s.active) {
@@ -189,7 +192,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                 <div class="student-card__meta">
                   <span class="text-mono">{{ target.studentCode }}</span>
                   <span class="student-card__dot"></span>
-                  <span>{{ target.grade }}° de secundaria — Sección {{ target.section }}</span>
+                  <span>@if (target.grade) { {{ target.grade | gradeLabel }} de secundaria — }Sección {{ target.section }}</span>
                 </div>
               </div>
             </div>

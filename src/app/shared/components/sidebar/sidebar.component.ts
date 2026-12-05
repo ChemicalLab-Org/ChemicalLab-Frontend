@@ -2,6 +2,7 @@ import { Component, EventEmitter, Input, Output, computed, inject, signal } from
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs/operators';
+import { AuthService } from '../../../core/services/auth.service';
 import { ExamSessionService } from '../../../core/services/exam-session.service';
 
 export interface SidebarNavItem {
@@ -77,6 +78,10 @@ export interface SidebarNavItem {
             <span class="material-icons sidebar__nav-icon" aria-hidden="true">help_outline</span>
             <span class="sidebar__nav-label">Ayuda y soporte</span>
           </a>
+          <a class="sidebar__nav-item sidebar__privacy" routerLink="/privacidad">
+            <span class="material-icons sidebar__nav-icon" aria-hidden="true">privacy_tip</span>
+            <span class="sidebar__nav-label">Privacidad</span>
+          </a>
         }
 
         <div class="sidebar__user">
@@ -91,23 +96,20 @@ export interface SidebarNavItem {
           <span class="material-icons sidebar__nav-icon">logout</span>
           <span>Cerrar sesión</span>
         </button>
-        @if (accountActions && !examActive()) {
-          <button type="button" class="sidebar__logout" (click)="accountDialog.showModal()">
-            <span class="material-icons sidebar__nav-icon" aria-hidden="true">manage_accounts</span>
-            <span>Mi cuenta y seguridad</span>
+        @if (!examActive()) {
+          <a class="sidebar__logout sidebar__account" routerLink="/auth/change-password">
+            <span class="material-icons sidebar__nav-icon" aria-hidden="true">key</span>
+            <span>Cambiar contraseña</span>
+          </a>
+          <button type="button" class="sidebar__logout sidebar__account" (click)="allDialog.showModal()">
+            <span class="material-icons sidebar__nav-icon" aria-hidden="true">devices</span>
+            <span>Cerrar todas las sesiones</span>
           </button>
-          <a class="sidebar__nav-item sidebar__privacy" routerLink="/privacidad">Privacidad</a>
-          <dialog #accountDialog class="account-dialog" aria-labelledby="account-title" (close)="confirmAll.set(false)">
-            <h2 id="account-title">Mi cuenta y seguridad</h2>
-            @if (confirmAll()) {
-              <p>Se cerrarán todas las sesiones de tu cuenta, incluida la de este dispositivo.</p>
-              <button type="button" class="account-dialog__primary" (click)="accountDialog.close(); onLogoutAll.emit()">Cerrar sesión en todos los dispositivos</button>
-              <button type="button" (click)="confirmAll.set(false)">Volver</button>
-            } @else {
-              <a routerLink="/auth/change-password" (click)="accountDialog.close()">Cambiar contraseña</a>
-              <button type="button" (click)="confirmAll.set(true)">Cerrar sesión en todos los dispositivos</button>
-              <button type="button" (click)="accountDialog.close()">Cerrar</button>
-            }
+          <dialog #allDialog class="account-dialog" aria-labelledby="logout-all-title">
+            <h2 id="logout-all-title">Cerrar todas las sesiones</h2>
+            <p>Se cerrarán todas las sesiones de tu cuenta, incluida la de este dispositivo.</p>
+            <button type="button" class="account-dialog__primary" (click)="allDialog.close(); logoutAll()">Cerrar todas las sesiones</button>
+            <button type="button" (click)="allDialog.close()">Volver</button>
           </dialog>
         }
       </div>
@@ -127,9 +129,9 @@ export class SidebarComponent {
   @Output() readonly onAction = new EventEmitter<string>();
 
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
   private readonly currentUrl = signal<string>(this.router.url);
   readonly expanded = signal(false);
-  readonly confirmAll = signal(false);
   protected readonly examActive = inject(ExamSessionService).active;
 
   readonly activeUrl = computed(() => this.currentUrl());
@@ -178,5 +180,15 @@ export class SidebarComponent {
 
   handleLogout(): void {
     this.onLogout.emit();
+  }
+
+  /** Cierra todas las sesiones: la pantalla que lo escucha hace su limpieza; si ninguna lo hace, se cierra aquí. */
+  logoutAll(): void {
+    if (this.onLogoutAll.observed) {
+      this.onLogoutAll.emit();
+      return;
+    }
+    this.auth.logout(true);
+    void this.router.navigateByUrl('/auth/login');
   }
 }

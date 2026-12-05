@@ -3,6 +3,13 @@
   height: 100vh;
 }
 
+:host(.embedded-tool) {
+  height: auto;
+  min-width: 0;
+  .layout { display: block; height: auto; overflow: visible; }
+  .main { min-width: 0; padding: 0; overflow: visible; }
+}
+
 .layout {
   display: flex;
   height: 100vh;

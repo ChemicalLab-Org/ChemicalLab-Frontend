@@ -1,9 +1,11 @@
-import { Component, DestroyRef, OnInit, inject, input, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, input, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { fileDownloadName, isPreviewImage } from '../../shared/utils/safe-file.util';
 import { EvaluationView, Page } from './catalog-api';
+import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
 import {
-  ContentChoice, ContentDetail, ContentFile, ContentRow, ContentText, Delivery, InstitutionalContentApi, Receipt,
+  ClassContentDelivery, ContentChoice, ContentDetail, ContentFile, ContentRow, ContentText, Delivery, InstitutionalContentApi, Receipt,
 } from './content-api';
 
 interface Editor {
@@ -20,14 +22,21 @@ interface Editor {
 
 @Component({
   selector: 'app-institutional-contents-scope',
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet, DatePipe, TeacherDialogDirective],
   templateUrl: './institutional-contents-scope.component.html',
-  styleUrl: './institutional-evaluations.scss',
+  styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
 export class InstitutionalContentsScopeComponent extends EvaluationView implements OnInit {
   readonly scope = input.required<ContentChoice>();
   readonly teacher = input.required<boolean>();
   readonly library = signal<ContentRow[]>([]);
+  readonly search = signal('');
+  readonly revisionStatus = signal('');
+  readonly filtered = computed(() => this.library().filter(row =>
+    (!this.revisionStatus() || (this.revisionStatus() === 'ARCHIVED' ? !!row.archived
+      : !row.archived && row.status === this.revisionStatus())) &&
+    `${row.title} ${row.category}`.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
+  ));
   readonly assigned = signal<Delivery[]>([]);
   readonly cursor = signal<number | null>(null);
   readonly detail = signal<ContentDetail | null>(null);
@@ -37,21 +46,53 @@ export class InstitutionalContentsScopeComponent extends EvaluationView implemen
   readonly attachment = signal<File | null>(null);
   readonly attachmentTitle = signal('');
   readonly preview = signal<{ id: number; url: string } | null>(null);
+  readonly deliveries = signal<Page<ClassContentDelivery> | null>(null);
   private readonly contents = inject(InstitutionalContentApi);
 
   constructor() {
     super();
-    inject(DestroyRef).onDestroy(() => this.closePreview());
+    const lifetime = inject(DestroyRef);
+    lifetime.onDestroy(() => this.closePreview());
+    // Al cambiar de colegio o sección se liberan las vistas previas (blobs) antes de que llegue el nuevo contexto.
+    lifetime.onDestroy(this.institutionContext.registerCleanup(() => this.closePreview()));
   }
 
   ngOnInit(): void { this.load(0); }
 
   load(after: number): void {
     if (this.teacher()) {
-      this.run(this.contents.library(this.scope(), after), page => this.setPage(this.library, page, after, r => r.revisionId));
+      this.run(this.contents.library(this.scope(), after), page => {
+        this.setPage(this.library, page, after, r => r.revisionId);
+        if (!after) this.loadDeliveries();
+      });
     } else {
       this.run(this.contents.assigned(this.scope(), after), page => this.setPage(this.assigned, page, after, r => r.deliveryId));
     }
+  }
+
+  /** Asignaciones de la sección; un servidor sin el contrato de cierres responde 404 y la lista se omite. */
+  loadDeliveries(after = 0): void {
+    this.run(this.contents.deliveries(this.scope(), after), page => this.deliveries.set(after
+      ? { ...page, items: [...(this.deliveries()?.items ?? []), ...page.items] } : page), undefined, undefined, true);
+  }
+
+  archive(row: ContentRow): void {
+    if (!globalThis.confirm(`¿Archivar «${row.title}»? Ya no se podrá editar ni asignar y los estudiantes dejarán de verlo.`)) return;
+    this.closeDetail();
+    this.run(this.contents.archive(this.scope(), row.contentId), () => {
+      this.load(0);
+      this.status.set('Contenido archivado.');
+    }, undefined, 'El contenido ya estaba archivado.');
+  }
+
+  withdraw(delivery: ClassContentDelivery): void {
+    if (!globalThis.confirm(`¿Retirar «${delivery.title}» de esta sección? Los estudiantes dejarán de verlo. `
+      + 'Para volver a asignarlo, crea una revisión siguiente.')) return;
+    this.closeDetail();
+    this.run(this.contents.withdraw(this.scope(), delivery.deliveryId), () => {
+      this.load(0);
+      this.status.set('Asignación retirada.');
+    }, undefined, 'La asignación ya estaba retirada o el contenido archivado.');
   }
 
   private setPage<T>(rows: { (): T[]; set(value: T[]): void }, page: Page<T>, after: number, id: (row: T) => number): void {
@@ -72,6 +113,18 @@ export class InstitutionalContentsScopeComponent extends EvaluationView implemen
   newDraft(): void {
     this.closeDetail();
     this.editor.set(this.toEditor());
+  }
+
+  hasPendingEdits(): boolean {
+    const editor = this.editor();
+    return this.busy() || !!this.attachment() || (!!editor &&
+      JSON.stringify(this.toText(editor)) !== JSON.stringify(this.detail()?.text ?? this.toText(this.toEditor())));
+  }
+
+  dismiss(): void {
+    if (this.busy()) return;
+    if (this.hasPendingEdits() && !globalThis.confirm('¿Cerrar el contenido y descartar los cambios sin guardar?')) return;
+    this.closeDetail();
   }
 
   save(): void {
@@ -195,6 +248,7 @@ export class InstitutionalContentsScopeComponent extends EvaluationView implemen
     this.error.set(error);
     this.library.set([]);
     this.assigned.set([]);
+    this.deliveries.set(null);
     this.cursor.set(null);
   }
 
@@ -225,6 +279,8 @@ export class InstitutionalContentsScopeComponent extends EvaluationView implemen
       canPublish: (known ?? parent)?.canPublish ?? true,
       canAssign: (known ?? parent)?.canAssign ?? true,
       assigned: known?.assigned ?? false,
+      archived: known?.archived ?? false,
+      canArchive: (known ?? parent)?.canArchive ?? false,
       title: text.title, category: text.category,
       contentId: receipt.contentId, revisionId: receipt.revisionId, number: receipt.number,
       version: receipt.version, status: receipt.status,

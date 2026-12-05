@@ -7,26 +7,97 @@
     <app-student-whiteboard-viewer [embeddedBoardId]="board.id" (backToScope)="back()" (openRecord)="openCapture(board)" />
   }
 } @empty {
+  @if (teacher()) {
+    <div class="teacher-workspace">
+      <header class="page-header">
+        <div><h1 class="page-title">Pizarra interactiva</h1>
+          <p class="page-description">Crea sesiones y explica conceptos en vivo con tu sección.</p></div>
+        <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="creating.set(true)">
+          <span class="material-icons" aria-hidden="true">add</span> Crear pizarra
+        </button>
+      </header>
+      @if (!creating()) {
+        @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+        @if (retry(); as repeat) { <button class="btn btn-secondary" type="button" (click)="repeat()">Reintentar</button> }
+        @if (busy()) { <p role="status">Consultando pizarras…</p> }
+      }
+      @if (boards(); as page) {
+        <div class="workspace-filters">
+          <label>Estado<select class="select" [ngModel]="statusFilter()" (ngModelChange)="statusFilter.set($event)">
+            <option value="">Todas</option><option value="ACTIVE">Activas</option>
+            <option value="PAUSED">Pausadas</option><option value="CLOSED">Finalizadas</option>
+          </select></label>
+        </div>
+        <div class="workspace-grid">
+          @for (board of filtered(); track board.id) {
+            <article class="card workspace-card">
+              <div><span class="badge" [class.badge-success]="board.status === 'ACTIVE'"
+                [class.badge-warning]="board.status === 'PAUSED'" [class.badge-neutral]="board.status === 'CLOSED'">
+                {{ status[board.status] }}</span></div>
+              <h2>{{ board.name }}</h2>
+              @if (board.description) { <p>{{ board.description }}</p> }
+              @if (board.participantCount !== undefined) {
+                <p class="workspace-meta">{{ board.participantCount }} participantes · {{ board.createdAt | date:'dd/MM/yyyy' }}</p>
+              }
+              <div class="actions">
+                <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="openBoard.set(board)">
+                  {{ board.status === 'CLOSED' ? 'Ver registro' : 'Entrar a la sesión' }}
+                </button>
+                @if (board.status !== 'CLOSED') {
+                  <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="togglePause(board)">
+                    {{ board.status === 'ACTIVE' ? 'Pausar' : 'Reanudar' }}
+                  </button>
+                }
+              </div>
+            </article>
+          }
+        </div>
+        @if (!filtered().length) {
+          <div class="empty-state">
+            <span class="material-icons empty-state__icon" aria-hidden="true">draw</span>
+            <p class="empty-state__title">{{ statusFilter() ? 'No hay coincidencias en esta página.'
+              : 'Aún no hay sesiones de pizarra en esta sección.' }}</p>
+          </div>
+        }
+        <div class="actions">
+          @if (page.number > 0) {
+            <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="load(page.number - 1)">Anterior</button>
+          }
+          @if (page.number + 1 < page.totalPages) {
+            <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="load(page.number + 1)">Siguiente</button>
+          }
+          <button class="btn btn-ghost" type="button" [disabled]="busy()" (click)="load(page.number)">Actualizar pizarras</button>
+        </div>
+      }
+      @if (creating()) {
+        <dialog appTeacherDialog class="workspace-dialog" aria-labelledby="board-dialog-title"
+          [attr.data-unsaved]="!!title || !!description || busy()" (cancel)="$event.preventDefault(); closeCreate()">
+          <header><h2 id="board-dialog-title">Crear sesión de pizarra</h2>
+            <button class="btn btn-ghost" type="button" aria-label="Cerrar" (click)="closeCreate()" [disabled]="busy()">
+              <span class="material-icons" aria-hidden="true">close</span>
+            </button></header>
+          <p class="workspace-meta">Sección {{ scope().className }}</p>
+          <form #boardForm="ngForm" (ngSubmit)="create()">
+            <label>Nombre de la sesión <input class="input" name="title" [(ngModel)]="title" maxlength="120" required></label>
+            <label>Descripción (opcional) <textarea class="textarea" name="description" [(ngModel)]="description" maxlength="2000"></textarea></label>
+            @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+            <footer>
+              <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="closeCreate()">Cancelar</button>
+              @if (retry(); as repeat) { <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button> }
+              <button class="btn btn-primary" type="submit" [disabled]="busy() || boardForm.invalid || !title.trim()">Crear y abrir</button>
+            </footer>
+          </form>
+        </dialog>
+      }
+    </div>
+  } @else {
   <section aria-labelledby="boards-title">
     <h2 id="boards-title">Pizarras de {{ scope().className }}</h2>
     <div class="controls">
-      @if (teacher()) {
-        <button type="button" [disabled]="busy()" (click)="creating.set(!creating())">
-          {{ creating() ? 'Cancelar' : 'Crear pizarra' }}
-        </button>
-      } @else {
-        <button type="button" [disabled]="busy() || !history()" (click)="setHistory(false)">En vivo</button>
-        <button type="button" [disabled]="busy() || history()" (click)="setHistory(true)">Historial</button>
-      }
+      <button type="button" [disabled]="busy() || !history()" (click)="setHistory(false)">En vivo</button>
+      <button type="button" [disabled]="busy() || history()" (click)="setHistory(true)">Historial</button>
       <button type="button" [disabled]="busy()" (click)="load()">Actualizar pizarras</button>
     </div>
-    @if (creating()) {
-      <form class="form" (ngSubmit)="create()">
-        <label>Nombre <input name="title" [(ngModel)]="title" maxlength="120" required /></label>
-        <label>Descripción <textarea name="description" [(ngModel)]="description" maxlength="2000"></textarea></label>
-        <button type="submit" [disabled]="busy() || !title.trim()">Crear y abrir</button>
-      </form>
-    }
     @if (error()) { <p role="alert">{{ error() }}</p> }
     @if (retry(); as repeat) { <button type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button> }
     @if (busy()) { <p role="status">Consultando pizarras…</p> }
@@ -51,4 +122,5 @@
       }
     }
   </section>
+  }
 }

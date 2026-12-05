@@ -267,7 +267,7 @@ describe('T02 persisted authentication client', () => {
     http.expectNone(`${base}/auth/logout`);
   });
 
-  it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('keeps a local exit and hides the global bar for temporary %s', async (role) => {
+  it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('keeps a local exit on access setup and renders no global account bar for temporary %s', async (role) => {
     login(role, true);
     const fixture = TestBed.createComponent(SessionControlsComponent);
     fixture.detectChanges();

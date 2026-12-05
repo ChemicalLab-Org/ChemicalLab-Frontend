@@ -13,13 +13,9 @@ import { StudentDashboardComponent } from './features/student-dashboard/student-
 import type { InstitutionalEvaluationsComponent } from './features/institutional-evaluations/institutional-evaluations.component';
 import type { TeacherDashboardComponent } from './features/teacher-dashboard/teacher-dashboard.component';
 import { teacherAccessGuard } from './core/guards/teacher-access.guard';
+import { teacherRouteRedirect } from './core/guards/teacher-route-redirect.guard';
+import { teacherSectionReady } from './core/services/teacher-scope.service';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
-import { TeacherStudentsComponent } from './features/teacher/students/teacher-students.component';
-import { TeacherPasswordsComponent } from './features/teacher/passwords/teacher-passwords.component';
-import { TeacherConceptsComponent } from './features/teacher/concepts/teacher-concepts.component';
-import { TeacherEvaluationsComponent } from './features/teacher/evaluations/teacher-evaluations.component';
-import { TeacherEvaluationResultsComponent } from './features/teacher/evaluations/teacher-evaluation-results.component';
-import { TeacherResultsComponent } from './features/teacher/evaluations/teacher-results.component';
 import { TeacherManagementComponent } from './features/admin/teachers/teacher-management.component';
 import { AdminUsersComponent } from './features/admin/users/admin-users.component';
 import { SystemStatusComponent } from './features/admin/system-status/system-status.component';
@@ -39,18 +35,19 @@ const accessSetup = () => import('./features/auth/change-password/change-passwor
 const teacherDashboard = () => import('./features/teacher-dashboard/teacher-dashboard.component')
   .then(module => module.TeacherDashboardComponent);
 const teacherRoutes: Routes = [
-  ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
-  ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
+  ['teacher-dashboard', undefined],
+  ['docencia/tabla-periodica', 'periodic-table'],
+  ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
-  path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
-  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherAccessGuard],
+  path, loadComponent: teacherDashboard, data: { teacherSection },
+  canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
 
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
 
-  { path: 'auth/login', component: LoginComponent, data: { accountControls: 'hidden' } },
+  { path: 'auth/login', component: LoginComponent },
   {
     path: 'soporte',
     title: 'Ayuda y soporte | ChemicalLab',
@@ -78,13 +75,6 @@ export const routes: Routes = [
     pathMatch: 'full',
   },
   {
-    path: 'plataforma/casos-academicos',
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { platformModule: 'academicCases', accountControls: 'sidebar' },
-    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
-      .then(m => m.InstitutionalAdministrationComponent),
-  },
-  {
     path: 'mi-cuenta/acuerdos/:id',
     canActivate: [authGuard],
     loadComponent: agreementDocuments,
@@ -101,7 +91,7 @@ export const routes: Routes = [
     path: 'auth/completar-acceso',
     loadComponent: accessSetup,
     canActivate: [authGuard],
-    data: { onboarding: true, accountControls: 'hidden' },
+    data: { onboarding: true },
     title: 'Completa tu acceso | ChemicalLab',
   },
   {
@@ -116,7 +106,7 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: RoleRedirectComponent,
-    data: { institutionalPendingAllowed: true, accountControls: 'hidden' },
+    data: { institutionalPendingAllowed: true },
     canActivate: [authGuard, agreementsGuard],
   },
 
@@ -127,35 +117,40 @@ export const routes: Routes = [
     data: { roles: ['ESTUDIANTE'] },
   },
   ...teacherRoutes,
+  // Rutas institucionales anteriores: las pantallas docentes originales atienden también al panel institucional.
+  { path: 'docencia/estudiantes', redirectTo: 'teacher/students', pathMatch: 'full' },
+  { path: 'docencia/contrasenas', redirectTo: 'teacher/passwords', pathMatch: 'full' },
+  { path: 'docencia/contenidos', redirectTo: 'teacher/concepts', pathMatch: 'full' },
+  { path: 'docencia/pizarras', redirectTo: 'teacher/whiteboards', pathMatch: 'full' },
+  { path: 'docencia/evaluaciones', redirectTo: 'teacher/evaluations', pathMatch: 'full' },
+  { path: 'docencia/resultados', redirectTo: 'teacher/results', pathMatch: 'full' },
   {
     path: 'teacher/students',
-    component: TeacherStudentsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    loadComponent: () => import('./features/teacher/students/teacher-students.component').then(m => m.TeacherStudentsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/passwords',
-    component: TeacherPasswordsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
+    loadComponent: () => import('./features/teacher/passwords/teacher-passwords.component').then(m => m.TeacherPasswordsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/concepts',
-    component: TeacherConceptsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalContentGuard],
+    loadComponent: () => import('./features/teacher/concepts/teacher-concepts.component').then(m => m.TeacherConceptsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/evaluations',
-    component: TeacherEvaluationsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluations.component').then(m => m.TeacherEvaluationsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/results',
-    component: TeacherResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    loadComponent: () => import('./features/teacher/evaluations/teacher-results.component').then(m => m.TeacherResultsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     // Carga diferida: el editor en vivo arrastra la dependencia WebSocket/STOMP, que se
@@ -165,8 +160,7 @@ export const routes: Routes = [
       import('./features/teacher/whiteboards/teacher-whiteboards.component').then(
         (m) => m.TeacherWhiteboardsComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalWhiteboardGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/whiteboards/:id',
@@ -174,20 +168,17 @@ export const routes: Routes = [
       import('./features/teacher/whiteboards/teacher-whiteboard-editor.component').then(
         (m) => m.TeacherWhiteboardEditorComponent
       ),
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, institutionalWhiteboardGuard],
-    data: { roles: ['DOCENTE'] },
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/results/:evaluationId',
-    component: TeacherEvaluationResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluation-results.component').then(m => m.TeacherEvaluationResultsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/evaluations/:evaluationId/results',
-    component: TeacherEvaluationResultsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard],
-    data: { roles: ['DOCENTE'] },
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluation-results.component').then(m => m.TeacherEvaluationResultsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'admin-dashboard',
@@ -215,13 +206,11 @@ export const routes: Routes = [
   },
   {
     path: 'admin/system-status',
-    data: { accountControls: 'sidebar' },
     component: SystemStatusComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/logs',
-    data: { accountControls: 'sidebar' },
     component: AdminLogsComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
@@ -245,13 +234,13 @@ export const routes: Routes = [
   {
     path: 'periodic-table',
     component: PeriodicTableComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, teacherRouteRedirect],
     data: { roles: ['ESTUDIANTE', 'DOCENTE', 'ADMINISTRADOR'] },
   },
   {
     path: 'compounds',
     component: CompoundsComponent,
-    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard],
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, roleGuard, examActiveGuard, teacherRouteRedirect],
     data: { roles: ['ESTUDIANTE', 'DOCENTE', 'ADMINISTRADOR'] },
   },
   {
@@ -311,14 +300,14 @@ export const routes: Routes = [
   {
     path: 'administracion-institucional/condiciones',
     title: 'Condiciones institucionales | ChemicalLab',
-    data: { accountControls: 'hidden', institutionalPendingAllowed: true },
+    data: { institutionalPendingAllowed: true },
     loadComponent: () => import('./features/agreements/institutional-agreements.component')
       .then(module => module.InstitutionalAgreementsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
   },
   {
     path: 'suscripcion-institucional',
-    data: { schoolModule: 'subscription', accountControls: 'sidebar', institutionalPendingAllowed: true },
+    data: { schoolModule: 'subscription', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
@@ -327,17 +316,17 @@ export const routes: Routes = [
     path: 'plataforma/cortesias',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'courtesies', accountControls: 'sidebar' },
+    data: { module: 'courtesies' },
   },
   {
     path: 'plataforma/usuarios',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'users', accountControls: 'sidebar' },
+    data: { module: 'users' },
   },
   {
     path: 'administracion-institucional',
-    data: { accountControls: 'sidebar', institutionalPendingAllowed: true },
+    data: { institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],

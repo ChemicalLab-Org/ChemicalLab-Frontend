@@ -1,48 +1,145 @@
-<h2>{{ scope().className }} · Docente</h2>
-<div class="actions">
-  <button type="button" [aria-pressed]="tab() === 'revisions'" [disabled]="busy()"
-          (click)="switchTab('revisions')">Evaluaciones</button>
-  <button type="button" [aria-pressed]="tab() === 'attempts'" [disabled]="busy()"
-          (click)="switchTab('attempts')">Revisión docente</button>
-</div>
-@if (error()) { <p role="alert">{{ error() }}</p> }
-@if (message()) { <p role="status">{{ message() }}</p> }
-@if (busy()) { <p role="status">Procesando…</p> }
-@if (retry(); as repeat) { <button type="button" (click)="repeat()">Reintentar</button> }
-
+<div class="teacher-workspace">
+@if (showReviewTab()) {
+  <div class="actions">
+    <button class="btn btn-secondary" type="button" [aria-pressed]="tab() === 'revisions'" [disabled]="busy()"
+      (click)="switchTab('revisions')">Evaluaciones</button>
+    <button class="btn btn-secondary" type="button" [aria-pressed]="tab() === 'attempts'" [disabled]="busy()"
+      (click)="switchTab('attempts')">Revisión docente</button>
+  </div>
+}
 @if (tab() === 'revisions') {
-  <form #createForm="ngForm" class="controls" (ngSubmit)="create()">
-    <label>Título de la evaluación
-      <input name="newTitle" [(ngModel)]="newTitle" required maxlength="150">
-    </label>
-    <label>Intentos máximos
-      <input name="newMaximum" type="number" [(ngModel)]="newMaximum" required min="1" max="10" step="1">
-    </label>
-    <button type="submit" [disabled]="busy() || createForm.invalid || !newTitle.trim()">Crear borrador</button>
-  </form>
+  <header class="page-header">
+    <div><h1 class="page-title">Evaluaciones</h1>
+      <p class="page-description">Crea, publica y asigna evaluaciones a tus estudiantes.</p></div>
+    <button class="btn btn-primary" type="button" [disabled]="busy()" (click)="creating.set(true)">
+      <span class="material-icons" aria-hidden="true">add</span> Nueva evaluación
+    </button>
+  </header>
+  @if (!creating() && !draft() && !assignment()) { <ng-container [ngTemplateOutlet]="feedback" /> }
   @if (revisions(); as page) {
-    @for (row of page.items; track row.revisionId) {
-      <article>
-        <strong>{{ row.title }}</strong> · Revisión {{ row.revisionNumber }}
-        · {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicada' }}
-        <div class="actions">
-          @if (row.canEdit) { <button type="button" [disabled]="busy()" (click)="openDraft(row)">Editar</button> }
-          @if (row.canPublish) { <button type="button" [disabled]="busy()" (click)="publish(row)">Publicar</button> }
-          @if (row.canAssign) { <button type="button" [disabled]="busy()" (click)="openAssignment(row)">Asignar</button> }
-        </div>
-      </article>
-    } @empty { <p>No hay revisiones disponibles para esta clase.</p> }
+    <div class="workspace-filters">
+      <label>Buscar evaluación<input class="input" type="search" [ngModel]="search()" (ngModelChange)="search.set($event)"
+        placeholder="Título"></label>
+      <label>Estado<select class="select" [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <option value="">Todas</option><option value="DRAFT">Borradores</option><option value="PUBLISHED">Publicadas</option>
+        <option value="ARCHIVED">Archivadas</option>
+      </select></label>
+    </div>
+    <div class="workspace-grid">
+      @for (row of filtered(); track row.revisionId) {
+        <article class="card workspace-card">
+          <div>
+            @if (row.archived) { <span class="badge badge-neutral">Archivada</span> }
+            @else { <span class="badge" [class.badge-warning]="row.status === 'DRAFT'" [class.badge-success]="row.status === 'PUBLISHED'">
+              {{ row.status === 'DRAFT' ? 'Borrador' : 'Publicada' }}</span> }
+          </div>
+          <h2>{{ row.title }}</h2>
+          <p class="workspace-meta">Revisión {{ row.revisionNumber }}</p>
+          <div class="actions">
+            @if (row.canEdit) { <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="openDraft(row)">Editar</button> }
+            @if (row.canPublish) { <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="publish(row)">Publicar</button> }
+            @if (row.canCreateSuccessor) {
+              <button class="btn btn-secondary btn-sm" type="button" [disabled]="busy()" (click)="createSuccessor(row)">Crear nueva revisión</button>
+            }
+            @if (row.canAssign) { <button class="btn btn-primary btn-sm" type="button" [disabled]="busy()" (click)="openAssignment(row)">Asignar</button> }
+            @if (row.canArchive) { <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="archive(row)">Archivar</button> }
+          </div>
+        </article>
+      }
+    </div>
+    @if (!filtered().length) {
+      <div class="empty-state">
+        <span class="material-icons empty-state__icon" aria-hidden="true">grading</span>
+        <p class="empty-state__title">{{ search() || status() ? 'No hay coincidencias entre las evaluaciones cargadas.'
+          : 'Aún no hay evaluaciones disponibles en esta sección.' }}</p>
+      </div>
+    }
     @if (page.nextAfter !== null) {
-      <button type="button" [disabled]="busy()" (click)="loadRevisions(page.nextAfter)">Siguiente página</button>
+      <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadRevisions(page.nextAfter)">Más evaluaciones</button>
     }
   }
+  @if (deliveries(); as list) {
+    <section class="workspace-section" aria-labelledby="evaluation-deliveries-title">
+      <h2 id="evaluation-deliveries-title">Asignaciones de la sección</h2>
+      @if (list.items.length) {
+        <div class="table-container">
+          <table class="table">
+            <thead><tr><th>Evaluación</th><th>Ventana</th><th>Estudiantes</th><th>Intentos</th><th>Estado</th><th>Acción</th></tr></thead>
+            <tbody>
+              @for (delivery of list.items; track delivery.deliveryId) {
+                <tr>
+                  <td>{{ delivery.title }} <span class="workspace-meta">· Revisión {{ delivery.revisionNumber }}</span></td>
+                  <td><span class="nowrap">{{ delivery.startsAt | date: 'dd/MM/yyyy HH:mm' }}</span> –
+                    <span class="nowrap">{{ delivery.dueAt ? (delivery.dueAt | date: 'dd/MM/yyyy HH:mm') : 'Sin vencimiento' }}</span></td>
+                  <td>{{ delivery.recipients }}</td>
+                  <td>{{ delivery.attempts }}</td>
+                  <td><span class="badge" [class.badge-neutral]="delivery.withdrawn || delivery.archived"
+                    [class.badge-success]="deliveryState(delivery) === 'Abierta'">{{ deliveryState(delivery) }}</span></td>
+                  <td>@if (delivery.canWithdraw) {
+                    <button class="btn btn-ghost btn-sm" type="button" [disabled]="busy()" (click)="withdraw(delivery)">Retirar</button>
+                  }</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (list.nextAfter !== null) {
+          <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="loadDeliveries(list.nextAfter)">Más asignaciones</button>
+        }
+      } @else {
+        <p class="workspace-meta">Todavía no hay evaluaciones asignadas en esta sección.</p>
+      }
+    </section>
+  }
+  @if (creating() || draft() || assignment()) {
+    <dialog appTeacherDialog class="workspace-dialog workspace-dialog--wide" aria-labelledby="evaluation-editor-title"
+      [attr.data-unsaved]="hasPendingEdits()" (cancel)="$event.preventDefault(); dismiss()">
+      <header><h2 id="evaluation-editor-title">{{ creating() ? 'Nueva evaluación' : draft() ? 'Editar evaluación' : 'Asignar evaluación' }}</h2>
+        <button class="btn btn-ghost" type="button" aria-label="Cerrar" (click)="dismiss()" [disabled]="busy()">
+          <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+      </header>
+      <ng-container [ngTemplateOutlet]="feedback" />
+      @if (creating()) {
+        <form #createForm="ngForm" (ngSubmit)="create()">
+          <label>Título de la evaluación
+            <input class="input" name="newTitle" [(ngModel)]="newTitle" required maxlength="150">
+          </label>
+          <label>Intentos máximos
+            <input class="input" name="newMaximum" type="number" [(ngModel)]="newMaximum" required min="1" max="10" step="1">
+          </label>
+          <footer><button class="btn btn-primary" type="submit" [disabled]="busy() || createForm.invalid || !newTitle.trim()">
+            Crear borrador
+          </button></footer>
+        </form>
+      }
   @if (draft(); as current) {
     <form #draftForm="ngForm" (ngSubmit)="saveDraft(current)">
       <fieldset [disabled]="busy()">
         <legend>Editar borrador</legend>
         <label>Título del borrador
-          <input name="title" [(ngModel)]="current.payload.resource.title" required maxlength="150">
+          <input class="input" name="title" [(ngModel)]="current.payload.resource.title" required maxlength="150">
         </label>
+        <label>Tema <input class="input" name="topic" [(ngModel)]="current.payload.resource.topic" maxlength="120"></label>
+        <label>Descripción <textarea class="textarea" name="description" [(ngModel)]="current.payload.resource.description" maxlength="1000"></textarea></label>
+        <label>Instrucciones <textarea class="textarea" name="instructions" [(ngModel)]="current.payload.resource.instructions" maxlength="2000"></textarea></label>
+        <label>Intentos máximos
+          <input class="input" type="number" name="maxAttempts" [(ngModel)]="current.payload.resource.max_attempts" required min="1" max="10" step="1">
+        </label>
+        <label>Tiempo límite en minutos
+          <input class="input" type="number" name="timeLimit" [(ngModel)]="current.payload.resource.time_limit_minutes" min="1" max="240" step="1">
+        </label>
+        <label>Presentación de las preguntas
+          <select class="select" name="displayMode" [(ngModel)]="current.payload.resource.question_display_mode">
+            <option value="ALL_AT_ONCE">Todas a la vez</option><option value="ONE_BY_ONE">Una por una</option>
+          </select>
+        </label>
+        <div class="actions">
+          <label><span><input type="checkbox" name="randomize" [(ngModel)]="current.payload.resource.randomize_questions"> Orden aleatorio</span></label>
+          <label><span><input type="checkbox" name="periodicTable" [(ngModel)]="current.payload.resource.allow_periodic_table"> Permitir tabla periódica</span></label>
+          <label><span><input type="checkbox" name="calculator" [(ngModel)]="current.payload.resource.allow_chemical_calculator"> Permitir calculadora química</span></label>
+          <label><span><input type="checkbox" name="trackTabExit" [(ngModel)]="current.payload.resource.track_tab_exit"> Registrar salidas de pestaña</span></label>
+        </div>
         @for (question of current.payload.questions; track question.id) {
           <fieldset>
             <legend>Pregunta {{ $index + 1 }}</legend>
@@ -52,6 +149,7 @@
             <label>Puntos
               <input type="number" [name]="'points' + question.id" [(ngModel)]="question.points" required min="1" max="100000" step="1">
             </label>
+            <label><span><input type="checkbox" [name]="'required' + question.id" [(ngModel)]="question.required"> Respuesta obligatoria</span></label>
             @if (question.question_type === 'OPEN_TEXT') {
               <label>Criterio de corrección
                 <textarea [name]="'criterion' + question.id" [(ngModel)]="question.expected_answer" maxlength="3000"></textarea>
@@ -73,6 +171,9 @@
               <button type="button" [disabled]="options(current, question.id).length >= 10"
                       (click)="addOption(current, question.id)">Añadir alternativa</button>
             }
+            <label>Explicación de la respuesta
+              <textarea [name]="'explanation' + question.id" [(ngModel)]="question.explanation" maxlength="5000"></textarea>
+            </label>
             <button type="button" (click)="removeQuestion(current, question.id)">Quitar pregunta</button>
           </fieldset>
         }
@@ -81,7 +182,7 @@
                   (click)="addQuestion(current, 'OPEN_TEXT')">Añadir pregunta abierta</button>
           <button type="button" [disabled]="current.payload.questions.length >= 200"
                   (click)="addQuestion(current, 'MULTIPLE_CHOICE')">Añadir pregunta de alternativas</button>
-          <button type="submit" [disabled]="draftForm.invalid">Guardar borrador</button>
+          <button class="btn btn-primary" type="submit" [disabled]="draftForm.invalid">Guardar borrador</button>
         </div>
       </fieldset>
     </form>
@@ -95,6 +196,12 @@
           <label>Vencimiento (hora local)<input type="datetime-local" name="dueAt" [(ngModel)]="dueAt" required></label>
         </div>
         @if (enrollments(); as page) {
+          @if (page.items.length) {
+            <div class="actions">
+              <button class="btn btn-secondary btn-sm" type="button" (click)="selectAllRecipients()">Seleccionar toda la sección</button>
+              @if (recipients().size) { <button class="btn btn-ghost btn-sm" type="button" (click)="clearRecipients()">Quitar selección</button> }
+            </div>
+          }
           @for (entry of page.items; track entry.enrollmentId) {
             <div>
               <input type="checkbox" [id]="'enrollment-' + entry.enrollmentId"
@@ -109,48 +216,22 @@
           }
         }
         <p>{{ recipients().size }} matrículas seleccionadas.</p>
-        <button type="submit" [disabled]="assignmentForm.invalid || !recipients().size">Confirmar asignación</button>
+        <button class="btn btn-primary" type="submit" [disabled]="assignmentForm.invalid || !recipients().size">Confirmar asignación</button>
       </fieldset>
     </form>
   }
+    </dialog>
+  }
 } @else {
-  @if (attempts(); as page) {
-    @for (row of page.items; track row.attemptId) {
-      <article>
-        <strong>{{ row.title }}</strong> · {{ row.student }} · Intento {{ row.attemptNumber }}
-        <button type="button" [disabled]="busy()" (click)="openReview(row)">Abrir revisión</button>
-      </article>
-    } @empty { <p>No hay intentos enviados para esta clase.</p> }
-    @if (page.nextAfter !== null) {
-      <button type="button" [disabled]="busy()" (click)="loadAttempts(page.nextAfter)">Siguiente página</button>
-    }
-  }
-  @if (selectedAttempt(); as row) {
-    @if (review(); as detail) {
-      <h3>Revisión de {{ row.student }}</h3>
-      @for (answer of detail.openAnswers; track answer.answerId) {
-        <form #gradeForm="ngForm" (ngSubmit)="grade(row, answer.answerId)">
-          <fieldset [disabled]="busy() || detail.gradeClosed">
-            <legend>{{ answer.questionText }}</legend>
-            @if (answer.expectedAnswer) { <p>Criterio: {{ answer.expectedAnswer }}</p> }
-            <p>Respuesta: {{ answer.answerText ?? 'Sin respuesta' }}</p>
-            <label>Puntos de 0 a {{ answer.maxPoints }}
-              <input type="number" name="score" required min="0" [max]="answer.maxPoints" step="1"
-                     [(ngModel)]="gradeFields[answer.answerId].score">
-            </label>
-            <label>Comentario
-              <textarea name="feedback" maxlength="2000" [(ngModel)]="gradeFields[answer.answerId].feedback"></textarea>
-            </label>
-            <button type="submit" [disabled]="gradeForm.invalid">Guardar calificación</button>
-          </fieldset>
-        </form>
-      }
-      @if (detail.finalScore !== null) { <p>Nota: {{ detail.finalScore }} / 20</p> }
-      @if (detail.gradeClosed) {
-        <p role="status">Calificación cerrada.</p>
-      } @else if (detail.status === 'GRADED') {
-        <button type="button" [disabled]="busy()" (click)="closeGrade(row)">Cerrar calificación</button>
-      }
-    }
-  }
+  <app-institutional-teacher-results [scope]="scope()" />
 }
+</div>
+
+<ng-template #feedback>
+  @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
+  @if (message()) { <p role="status">{{ message() }}</p> }
+  @if (busy()) { <p role="status">Procesando…</p> }
+  @if (retry(); as repeat) {
+    <button class="btn btn-secondary" type="button" [disabled]="busy()" (click)="repeat()">Reintentar</button>
+  }
+</ng-template>

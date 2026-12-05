@@ -1,3 +1,7 @@
+import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
+import { TeacherScopeService, sectionGroup } from '../../../core/services/teacher-scope.service';
+import { groupLabel } from '../../../shared/pipes/grade-label.pipe';
+import { WhiteboardViewContext, activeSectionBoardContext } from '../../../core/services/whiteboard-view-context';
 import {
   Component,
   DestroyRef,
@@ -136,7 +140,8 @@ const UNDO_STACK_LIMIT = 80;
 @Component({
   selector: 'app-teacher-whiteboard-editor',
   standalone: true,
-  imports: [SidebarComponent],
+  imports: [SidebarComponent, TeacherScopeComponent],
+  providers: [{ provide: WhiteboardViewContext, useFactory: activeSectionBoardContext }, TeacherWhiteboardService, TeacherWhiteboardRealtimeService],
   styleUrls: ['./teacher-whiteboard-editor.component.scss'],
   template: `
     <div class="layout" [class.layout--fullscreen]="fullscreen()">
@@ -151,6 +156,7 @@ const UNDO_STACK_LIMIT = 80;
       }
 
       <main class="main">
+        @if (!embeddedBoardId() && !fullscreen()) { <app-teacher-scope (changed)="goToList()" /> }
         @if (!fullscreen()) {
           <button type="button" class="back-link" (click)="goToList()">
             <span class="material-icons">arrow_back</span> Volver a las sesiones
@@ -179,7 +185,7 @@ const UNDO_STACK_LIMIT = 80;
                     <span class="status-dot"></span>{{ statusLabel(s.status) }}
                   </span>
                   <span class="meta-chip">
-                    <span class="material-icons">school</span>{{ s.grade ? s.grade + '° · ' : '' }}{{ s.section }}
+                    <span class="material-icons">school</span>{{ boardGroup(s) }}
                   </span>
                   @if (!isClosed()) {
                     <span class="conn" [class]="connClass()">
@@ -205,7 +211,7 @@ const UNDO_STACK_LIMIT = 80;
                 <h2 class="card-title">Registro de la sesión</h2>
                 <dl class="closed-meta__list">
                   <div><dt>Estado</dt><dd>Finalizada</dd></div>
-                  <div><dt>Grado / sección</dt><dd>{{ s.grade ? s.grade + '° · ' : '' }}{{ s.section }}</dd></div>
+                  <div><dt>Grado / sección</dt><dd>{{ boardGroup(s) }}</dd></div>
                   <div><dt>Docente</dt><dd>{{ s.teacherName }}</dd></div>
                   <div><dt>Creada</dt><dd>{{ formatDate(s.createdAt) }}</dd></div>
                   <div><dt>Finalizada</dt><dd>{{ formatDate(s.closedAt) }}</dd></div>
@@ -894,6 +900,16 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
   private readonly textEditorRef = viewChild<ElementRef<HTMLDivElement>>('textEditor');
 
   readonly embeddedBoardId = input<number>();
+  /** Pizarra institucional (de la sección activa o de una vista embebida): sincroniza por operaciones. */
+  private readonly institutional = !!inject(WhiteboardViewContext, { optional: true });
+  private readonly teacherScope = inject(TeacherScopeService);
+
+  /** Grado y sección de la pizarra; en la instalación institucional, los de la sección activa ("2.º · A"). */
+  boardGroup(board: { grade: string; section: string }): string {
+    const active = this.teacherScope.teacherMode ? this.teacherScope.current() : null;
+    const group = active ? sectionGroup(active) : board;
+    return groupLabel(group.grade, group.section, ' · ');
+  }
   readonly backToScope = output<void>();
   private sessionId = 0;
   private ctx: CanvasRenderingContext2D | null = null;
@@ -1103,7 +1119,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         this.boardStateReady.set(false);
         this.clearUndoHistory();
-        if (this.embeddedBoardId()) {
+        if (this.institutional) {
           this.session.set(null);
           this.reconciliation.discardPending();
           this.queuedRemoteDrawEvents = [];
@@ -1151,7 +1167,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
             if (this.destroyRef.destroyed) return;
             this.ensureCanvas();
             this.centerPan();
-            if (!this.embeddedBoardId()) this.loadBoardState();
+            if (!this.institutional) this.loadBoardState();
           });
         }
       },
@@ -2383,7 +2399,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
   }
 
   confirmFinalize(): void {
-    if (this.embeddedBoardId() && (!this.boardStateReady() || this.reconciliation.pendingCount !== 0)) {
+    if (this.institutional && (!this.boardStateReady() || this.reconciliation.pendingCount !== 0)) {
       this.finalizeError.set('Espera a que se confirme el estado del lienzo.');
       return;
     }
@@ -2425,7 +2441,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
           error: (err: unknown) => {
             this.busy.set(false);
             this.finalizeError.set(this.extractError(err, 'No se pudo finalizar la sesión.'));
-            if (this.embeddedBoardId() && err instanceof HttpErrorResponse && err.status === 409) this.resynchronize('operation');
+            if (this.institutional && err instanceof HttpErrorResponse && err.status === 409) this.resynchronize('operation');
           },
         });
     });
@@ -2442,7 +2458,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
         next: (updated) => {
           this.session.set(updated);
           this.busy.set(false);
-          if (this.embeddedBoardId()) this.applyGlobalInteraction(updated.interactionEnabled);
+          if (this.institutional) this.applyGlobalInteraction(updated.interactionEnabled);
           else this.refreshParticipants();
         },
         error: (err: unknown) => this.onActionError(err, 'No se pudo cambiar la interacción global.'),
@@ -2556,7 +2572,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
         this.reload();
         break;
       case 'INTERACTION_UPDATED':
-        if (this.embeddedBoardId() && typeof event.interactionEnabled === 'boolean') {
+        if (this.institutional && typeof event.interactionEnabled === 'boolean') {
           this.applyGlobalInteraction(event.interactionEnabled);
           break;
         }
@@ -2849,7 +2865,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
   }
 
   private newEventId(prefix = 'evt'): string {
-    if (this.embeddedBoardId()) return crypto.randomUUID();
+    if (this.institutional) return crypto.randomUUID();
     const id =
       typeof crypto !== 'undefined' && 'randomUUID' in crypto
         ? `${prefix}-${crypto.randomUUID()}`
@@ -3016,7 +3032,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
     this.queuedRemoteDrawEvents = [];
     this.realtime.reconnect(this.sessionId);
     this.startConnectionWatch();
-    if (!this.embeddedBoardId()) {
+    if (!this.institutional) {
       requestAnimationFrame(() => {
         if (this.destroyRef.destroyed) return;
         this.ensureCanvas();
@@ -3044,7 +3060,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
     this.whiteboardService.getBoardState(this.sessionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (state) => {
         if (sequence !== this.stateLoadSequence) return;
-        if (this.embeddedBoardId() && state.interactionEnabled !== undefined) {
+        if (this.institutional && state.interactionEnabled !== undefined) {
           const enabled = state.interactionEnabled;
           this.session.update(current => current && { ...current, status: state.status });
           this.applyGlobalInteraction(enabled);

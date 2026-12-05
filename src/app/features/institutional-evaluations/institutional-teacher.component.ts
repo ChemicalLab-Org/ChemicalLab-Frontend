@@ -1,51 +1,100 @@
-import { Component, OnInit, input, signal } from '@angular/core';
+import { Component, OnInit, computed, input, signal } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { TeacherDialogDirective } from '../teacher-dashboard/teacher-dialog.directive';
+import { InstitutionalTeacherResultsComponent } from './institutional-teacher-results.component';
 import {
-  AttemptReceipt, AttemptRow, ClassChoice, Draft, DraftOption, DraftPayload, DraftQuestion,
-  EnrollmentRow, EvaluationView, Page, Review, RevisionReceipt, RevisionRow,
+  ClassChoice, ClassDelivery, Draft, DraftOption, DraftPayload, DraftQuestion,
+  EnrollmentRow, EvaluationView, Page, RevisionReceipt, RevisionRow,
 } from './catalog-api';
 
 @Component({
   selector: 'app-institutional-teacher',
-  imports: [FormsModule],
+  imports: [FormsModule, NgTemplateOutlet, DatePipe, TeacherDialogDirective, InstitutionalTeacherResultsComponent],
   templateUrl: './institutional-teacher.component.html',
-  styleUrl: './institutional-evaluations.scss',
+  styleUrls: ['./institutional-evaluations.scss', '../teacher-dashboard/teacher-workspace.scss'],
 })
 export class InstitutionalTeacherComponent extends EvaluationView implements OnInit {
   readonly scope = input.required<ClassChoice>();
-  readonly initialTab = input<'revisions' | 'attempts'>('revisions');
+  readonly showReviewTab = input(false);
   readonly tab = signal<'revisions' | 'attempts'>('revisions');
   readonly revisions = signal<Page<RevisionRow> | null>(null);
-  readonly attempts = signal<Page<AttemptRow> | null>(null);
+  readonly creating = signal(false);
+  readonly search = signal('');
+  readonly status = signal('');
+  readonly filtered = computed(() => (this.revisions()?.items ?? []).filter(row =>
+    (!this.status() || (this.status() === 'ARCHIVED' ? !!row.archived : !row.archived && row.status === this.status())) &&
+    row.title.toLocaleLowerCase().includes(this.search().trim().toLocaleLowerCase()),
+  ));
   readonly draft = signal<Draft | null>(null);
   readonly assignment = signal<RevisionRow | null>(null);
   readonly enrollments = signal<Page<EnrollmentRow> | null>(null);
   readonly recipients = signal<Set<number>>(new Set());
-  readonly selectedAttempt = signal<AttemptRow | null>(null);
-  readonly review = signal<Review | null>(null);
   readonly message = signal('');
+  readonly deliveries = signal<Page<ClassDelivery> | null>(null);
   newTitle = '';
   newMaximum = 1;
   startsAt = '';
   dueAt = '';
-  gradeFields: Record<number, { score: number | null; feedback: string }> = {};
+  private savedDraft = '';
 
-  ngOnInit(): void { this.switchTab(this.initialTab()); }
+  ngOnInit(): void { this.loadRevisions(); }
 
   switchTab(tab: 'revisions' | 'attempts'): void {
-    this.clearRestricted();
-    this.error.set('');
+    if (tab === this.tab() || this.busy()) return;
+    if (this.hasPendingEdits() && !globalThis.confirm('¿Descartar los cambios sin guardar?')) return;
+    this.closeDialog();
     this.tab.set(tab);
-    if (tab === 'revisions') this.loadRevisions();
-    else this.loadAttempts();
   }
 
   loadRevisions(after = 0): void {
-    this.run(this.api.catalog<RevisionRow>(this.scope(), 'revisions', after), page => this.revisions.set(page));
+    this.run(this.api.catalog<RevisionRow>(this.scope(), 'revisions', after), page => {
+      this.revisions.set(after ? { ...page, items: [...(this.revisions()?.items ?? []), ...page.items] } : page);
+      if (!after) this.loadDeliveries();
+    });
   }
 
-  loadAttempts(after = 0): void {
-    this.run(this.api.catalog<AttemptRow>(this.scope(), 'reviewable-attempts', after), page => this.attempts.set(page));
+  /** Entregas de la sección con su estado; un servidor sin el contrato de cierres responde 404 y la lista se omite. */
+  loadDeliveries(after = 0): void {
+    this.run(this.api.classDeliveries(this.scope(), after), page => this.deliveries.set(after
+      ? { ...page, items: [...(this.deliveries()?.items ?? []), ...page.items] } : page),
+      undefined, undefined, true);
+  }
+
+  archive(row: RevisionRow): void {
+    if (!globalThis.confirm(`¿Archivar «${row.title}»? Ya no se podrá editar ni asignar. Los estudiantes que no la iniciaron `
+      + 'dejarán de verla; quien tenga un intento en curso puede terminarlo dentro de su plazo.')) return;
+    this.resetDetails();
+    this.run(this.api.archive(this.scope(), row.evaluationId), () => {
+      this.message.set('Evaluación archivada.');
+      this.loadRevisions();
+    }, undefined, 'La evaluación ya estaba archivada.');
+  }
+
+  withdraw(delivery: ClassDelivery): void {
+    if (!globalThis.confirm(`¿Retirar la asignación de «${delivery.title}»? Los estudiantes que no la iniciaron dejarán de verla. `
+      + 'Los intentos en curso pueden terminar dentro de su plazo. Para volver a asignarla, crea una nueva revisión.')) return;
+    this.resetDetails();
+    this.run(this.api.withdraw(this.scope(), delivery), () => {
+      this.message.set('Asignación retirada.');
+      this.loadRevisions();
+    }, undefined, 'La asignación ya estaba retirada o la evaluación archivada.');
+  }
+
+  deliveryState(delivery: ClassDelivery): string {
+    if (delivery.archived) return 'Archivada';
+    if (delivery.withdrawn) return 'Retirada';
+    const now = Date.now();
+    if (Date.parse(delivery.startsAt) > now) return 'Programada';
+    return delivery.dueAt && Date.parse(delivery.dueAt) <= now ? 'Vencida' : 'Abierta';
+  }
+
+  clearRecipients(): void { this.recipients.set(new Set()); }
+
+  /** Selecciona todas las matrículas cargadas (hasta el máximo de 100 por entrega). */
+  selectAllRecipients(): void {
+    const loaded = this.enrollments()?.items ?? [];
+    this.recipients.set(new Set(loaded.slice(0, 100).map(entry => entry.enrollmentId)));
   }
 
   create(): void {
@@ -54,10 +103,11 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
       questions: [],
       options: [],
     };
-    this.resetDetails();
     this.run(this.api.command<RevisionReceipt>('POST', this.api.authoring(this.scope()), { payload }), receipt => {
       this.newTitle = '';
-      this.draft.set({ ...receipt, payload });
+      this.newMaximum = 1;
+      this.creating.set(false);
+      this.setDraft({ ...receipt, payload });
       this.message.set('Borrador creado.');
       this.loadRevisions();
     });
@@ -65,13 +115,14 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
 
   openDraft(row: RevisionRow): void {
     this.resetDetails();
-    this.run(this.api.read<Draft>(this.api.authoring(this.scope(), row)), draft => this.draft.set(draft));
+    this.run(this.api.read<Draft>(this.api.authoring(this.scope(), row)), draft => this.setDraft(draft));
   }
 
   addQuestion(draft: Draft, type: DraftQuestion['question_type']): void {
     const id = Math.max(0, ...draft.payload.questions.map(question => question.id)) + 1;
     draft.payload.questions.push({
-      id, question_text: '', question_type: type, points: 1, order_index: draft.payload.questions.length, required: true,
+      id, question_text: '', question_type: type, points: 1, order_index: draft.payload.questions.length,
+      required: true, active: true,
     });
     if (type === 'MULTIPLE_CHOICE') {
       this.addOption(draft, id);
@@ -93,7 +144,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
     const id = Math.max(0, ...draft.payload.options.map(option => option.id)) + 1;
     const options = this.options(draft, questionId);
     draft.payload.options.push({ id, question_id: questionId, option_text: '', order_index: options.length,
-      correct: options.length === 0 });
+      correct: options.length === 0, active: true });
   }
 
   markCorrect(draft: Draft, questionId: number, id: number): void {
@@ -109,7 +160,7 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
     const payload = structuredClone(draft.payload);
     this.run(this.api.command<RevisionReceipt>('PUT', this.api.authoring(this.scope(), draft),
       { expectedVersion: draft.version, payload }), receipt => {
-      this.draft.set({ ...receipt, payload });
+      this.setDraft({ ...receipt, payload });
       this.message.set('Borrador guardado.');
       this.loadRevisions();
     });
@@ -124,6 +175,18 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
     });
   }
 
+  createSuccessor(row: RevisionRow): void {
+    this.resetDetails();
+    this.run(this.api.command<RevisionReceipt>('POST', this.api.authoring(this.scope(), row) + '/successor',
+      { expectedVersion: row.version }), receipt => {
+      this.run(this.api.read<Draft>(this.api.authoring(this.scope(), receipt)), draft => {
+        this.setDraft(draft);
+        this.message.set('Nueva revisión creada.');
+        this.loadRevisions();
+      });
+    });
+  }
+
   openAssignment(row: RevisionRow): void {
     this.resetDetails();
     this.assignment.set(row);
@@ -131,7 +194,8 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
   }
 
   loadEnrollments(after = 0): void {
-    this.run(this.api.catalog<EnrollmentRow>(this.scope(), 'enrollments', after), page => this.enrollments.set(page));
+    this.run(this.api.catalog<EnrollmentRow>(this.scope(), 'enrollments', after), page => this.enrollments.set(after
+      ? { ...page, items: [...(this.enrollments()?.items ?? []), ...page.items] } : page));
   }
 
   selectRecipient(id: number, checked: boolean): void {
@@ -160,54 +224,45 @@ export class InstitutionalTeacherComponent extends EvaluationView implements OnI
     });
   }
 
-  openReview(row: AttemptRow): void {
-    this.resetDetails();
-    this.selectedAttempt.set(row);
-    this.loadReview(row);
+  dismiss(): void {
+    if (this.busy()) return;
+    if (this.hasPendingEdits() && !globalThis.confirm('¿Cerrar y descartar los cambios sin guardar?')) return;
+    this.closeDialog();
   }
 
-  grade(row: AttemptRow, id: number): void {
-    const fields = this.gradeFields[id];
-    this.run(this.api.command<AttemptReceipt>('POST', this.reviewUrl(row) + '/answers/' + id,
-      { score: fields.score, feedback: fields.feedback }), () => this.loadReview(row));
+  hasPendingEdits(): boolean {
+    return this.busy() || !!this.newTitle || this.newMaximum !== 1 || !!this.startsAt || !!this.dueAt ||
+      !!this.recipients().size || (!!this.draft() && JSON.stringify(this.draft()?.payload) !== this.savedDraft);
   }
 
-  closeGrade(row: AttemptRow): void {
-    this.run(this.api.command<AttemptReceipt>('POST', this.reviewUrl(row) + '/close'), () => {
-      this.loadReview(row);
-    });
-  }
-
-  private loadReview(row: AttemptRow): void {
-    this.run(this.api.read<Review>(this.reviewUrl(row)), review => {
-      this.gradeFields = Object.fromEntries(review.openAnswers.map(answer =>
-        [answer.answerId, { score: answer.pointsAwarded, feedback: answer.teacherFeedback ?? '' }]));
-      this.review.set(review);
-    });
-  }
-
-  private reviewUrl(row: AttemptRow): string {
-    return this.api.execution(this.scope(), row) + `/attempts/${row.attemptId}/review`;
+  private setDraft(draft: Draft): void {
+    this.savedDraft = JSON.stringify(draft.payload);
+    this.draft.set(draft);
   }
 
   protected override clearRestricted(): void {
     this.resetDetails();
     this.revisions.set(null);
-    this.attempts.set(null);
-    this.newTitle = '';
-    this.newMaximum = 1;
+    this.deliveries.set(null);
+  }
+
+  private closeDialog(): void {
+    this.resetDetails();
+    this.error.set('');
+    this.retry.set(null);
   }
 
   private resetDetails(): void {
+    this.creating.set(false);
+    this.newTitle = '';
+    this.newMaximum = 1;
+    this.savedDraft = '';
     this.draft.set(null);
     this.assignment.set(null);
     this.enrollments.set(null);
     this.recipients.set(new Set());
     this.startsAt = '';
     this.dueAt = '';
-    this.selectedAttempt.set(null);
-    this.review.set(null);
-    this.gradeFields = {};
     this.message.set('');
   }
 }
