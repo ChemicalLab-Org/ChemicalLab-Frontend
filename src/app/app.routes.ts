@@ -39,7 +39,7 @@ const teacherRoutes: Routes = [
   ['docencia/tabla-periodica', 'periodic-table'],
   ['docencia/formacion-compuestos', 'compounds'],
 ].map(([path, teacherSection]) => ({
-  path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
+  path, loadComponent: teacherDashboard, data: { teacherSection },
   canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
@@ -47,7 +47,7 @@ const teacherRoutes: Routes = [
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
 
-  { path: 'auth/login', component: LoginComponent, data: { accountControls: 'hidden' } },
+  { path: 'auth/login', component: LoginComponent },
   {
     path: 'soporte',
     title: 'Ayuda y soporte | ChemicalLab',
@@ -91,7 +91,7 @@ export const routes: Routes = [
     path: 'auth/completar-acceso',
     loadComponent: accessSetup,
     canActivate: [authGuard],
-    data: { onboarding: true, accountControls: 'hidden' },
+    data: { onboarding: true },
     title: 'Completa tu acceso | ChemicalLab',
   },
   {
@@ -106,7 +106,7 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: RoleRedirectComponent,
-    data: { institutionalPendingAllowed: true, accountControls: 'hidden' },
+    data: { institutionalPendingAllowed: true },
     canActivate: [authGuard, agreementsGuard],
   },
 
@@ -206,13 +206,11 @@ export const routes: Routes = [
   },
   {
     path: 'admin/system-status',
-    data: { accountControls: 'sidebar' },
     component: SystemStatusComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/logs',
-    data: { accountControls: 'sidebar' },
     component: AdminLogsComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
@@ -302,14 +300,14 @@ export const routes: Routes = [
   {
     path: 'administracion-institucional/condiciones',
     title: 'Condiciones institucionales | ChemicalLab',
-    data: { accountControls: 'hidden', institutionalPendingAllowed: true },
+    data: { institutionalPendingAllowed: true },
     loadComponent: () => import('./features/agreements/institutional-agreements.component')
       .then(module => module.InstitutionalAgreementsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
   },
   {
     path: 'suscripcion-institucional',
-    data: { schoolModule: 'subscription', accountControls: 'sidebar', institutionalPendingAllowed: true },
+    data: { schoolModule: 'subscription', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
@@ -318,17 +316,17 @@ export const routes: Routes = [
     path: 'plataforma/cortesias',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'courtesies', accountControls: 'sidebar' },
+    data: { module: 'courtesies' },
   },
   {
     path: 'plataforma/usuarios',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'users', accountControls: 'sidebar' },
+    data: { module: 'users' },
   },
   {
     path: 'administracion-institucional',
-    data: { accountControls: 'sidebar', institutionalPendingAllowed: true },
+    data: { institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],

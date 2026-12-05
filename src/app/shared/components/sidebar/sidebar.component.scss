@@ -251,7 +251,10 @@
   }
 }
 
-.sidebar__privacy { font-size: .8rem; opacity: .8; }
+.sidebar__privacy { font-size: .85rem; }
+.sidebar__account { padding: 6px 12px; font-size: 13px; text-decoration: none; }
+.sidebar__account .sidebar__nav-icon { font-size: 18px; }
+.sidebar__account:hover { background: var(--color-neutral-50); color: var(--color-neutral-900); }
 .account-dialog {
   width: min(28rem, calc(100% - 2rem));
   padding: 1.5rem;
