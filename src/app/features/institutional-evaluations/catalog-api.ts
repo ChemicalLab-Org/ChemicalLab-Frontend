@@ -37,6 +37,8 @@ export interface RevisionRow extends RevisionKey {
   /** Archivada: no admite cambios ni asignaciones nuevas. Ausente en servidores anteriores. */
   archived?: boolean;
   canArchive?: boolean;
+  /** Creada en la sección consultada o entregada en ella. Ausente en servidores anteriores (se asume que sí). */
+  inClass?: boolean;
 }
 /** Entrega de una evaluación en la sección, con su estado de retiro. */
 export interface ClassDelivery extends DeliveryKey {

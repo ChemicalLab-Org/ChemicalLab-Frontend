@@ -18,6 +18,8 @@ export interface ContentRow extends RevisionKey {
   /** Archivado: no admite cambios ni asignaciones nuevas. Ausente en servidores anteriores. */
   archived?: boolean;
   canArchive?: boolean;
+  /** Creado en la sección consultada o entregado en ella. Ausente en servidores anteriores (se asume que sí). */
+  inClass?: boolean;
 }
 /** Entrega de un contenido en la sección, tal como la administra el docente. */
 export interface ClassContentDelivery extends RevisionKey {

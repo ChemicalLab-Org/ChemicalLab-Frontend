@@ -45,7 +45,8 @@ export class InstitutionalConceptsAdapter {
       deliveries: this.deliveries(scope),
     }).pipe(map(({ rows, deliveries }) => {
       this.latest = latestRevisions(rows);
-      return [...this.latest.values()].sort((a, b) => b.contentId - a.contentId)
+      // La biblioteca incluye lo publicado de otras secciones del colegio: la pantalla solo muestra la sección activa.
+      return [...this.latest.values()].filter(row => row.inClass !== false).sort((a, b) => b.contentId - a.contentId)
         .map(row => this.concept(scope, row, deliveries));
     })));
   }
