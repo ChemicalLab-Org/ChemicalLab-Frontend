@@ -16,12 +16,6 @@ import { teacherAccessGuard } from './core/guards/teacher-access.guard';
 import { teacherRouteRedirect } from './core/guards/teacher-route-redirect.guard';
 import { teacherSectionReady } from './core/services/teacher-scope.service';
 import { AdminDashboardComponent } from './features/admin-dashboard/admin-dashboard.component';
-import { TeacherStudentsComponent } from './features/teacher/students/teacher-students.component';
-import { TeacherPasswordsComponent } from './features/teacher/passwords/teacher-passwords.component';
-import { TeacherConceptsComponent } from './features/teacher/concepts/teacher-concepts.component';
-import { TeacherEvaluationsComponent } from './features/teacher/evaluations/teacher-evaluations.component';
-import { TeacherEvaluationResultsComponent } from './features/teacher/evaluations/teacher-evaluation-results.component';
-import { TeacherResultsComponent } from './features/teacher/evaluations/teacher-results.component';
 import { TeacherManagementComponent } from './features/admin/teachers/teacher-management.component';
 import { AdminUsersComponent } from './features/admin/users/admin-users.component';
 import { SystemStatusComponent } from './features/admin/system-status/system-status.component';
@@ -132,30 +126,30 @@ export const routes: Routes = [
   { path: 'docencia/resultados', redirectTo: 'teacher/results', pathMatch: 'full' },
   {
     path: 'teacher/students',
-    component: TeacherStudentsComponent,
+    loadComponent: () => import('./features/teacher/students/teacher-students.component').then(m => m.TeacherStudentsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/passwords',
-    component: TeacherPasswordsComponent,
+    loadComponent: () => import('./features/teacher/passwords/teacher-passwords.component').then(m => m.TeacherPasswordsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/concepts',
-    component: TeacherConceptsComponent,
+    loadComponent: () => import('./features/teacher/concepts/teacher-concepts.component').then(m => m.TeacherConceptsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
     data: { roles: ['DOCENTE'] },
   },
   {
     path: 'teacher/evaluations',
-    component: TeacherEvaluationsComponent,
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluations.component').then(m => m.TeacherEvaluationsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/results',
-    component: TeacherResultsComponent,
+    loadComponent: () => import('./features/teacher/evaluations/teacher-results.component').then(m => m.TeacherResultsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
@@ -178,12 +172,12 @@ export const routes: Routes = [
   },
   {
     path: 'teacher/results/:evaluationId',
-    component: TeacherEvaluationResultsComponent,
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluation-results.component').then(m => m.TeacherEvaluationResultsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
     path: 'teacher/evaluations/:evaluationId/results',
-    component: TeacherEvaluationResultsComponent,
+    loadComponent: () => import('./features/teacher/evaluations/teacher-evaluation-results.component').then(m => m.TeacherEvaluationResultsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, examActiveGuard, teacherAccessGuard, teacherSectionReady],
   },
   {
