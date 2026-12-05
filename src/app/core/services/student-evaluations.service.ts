@@ -116,6 +116,7 @@ export class StudentEvaluationsService {
 
   /** Lista las calificaciones de los intentos terminales del estudiante autenticado. */
   listStudentResults(): Observable<StudentResultSummaryResponse[]> {
+    if (this.scope.studentMode) return this.institutional.results();
     return this.http.get<StudentResultSummaryResponse[]>(`${this.baseUrl}/results`);
   }
 
@@ -123,6 +124,7 @@ export class StudentEvaluationsService {
   getStudentAttemptResult(
     attemptId: number
   ): Observable<StudentAttemptResultDetailResponse> {
+    if (this.scope.studentMode) return this.institutional.result(attemptId);
     return this.http.get<StudentAttemptResultDetailResponse>(
       `${this.baseUrl}/attempts/${attemptId}/result`
     );

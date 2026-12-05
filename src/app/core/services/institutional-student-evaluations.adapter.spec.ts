@@ -118,4 +118,25 @@ describe('InstitutionalStudentEvaluationsAdapter', () => {
     })]);
     http.verify();
   });
+  it('shows the published correction with the chosen option and the final grade', () => {
+    const { adapter, http } = setup();
+    let detail: any = null;
+    adapter.result(40).subscribe(value => detail = value);
+    http.expectOne(`${catalog}/own-deliveries?after=0`).flush({ items: [{ ...delivery, windowOpen: false }], nextAfter: null });
+    http.expectOne(`${catalog}/own-deliveries/5/attempts?after=0`).flush({ items: [
+      { attemptId: 40, evaluationId: 3, revisionId: 8, deliveryId: 5, title: 'Óxidos', status: 'GRADED', attemptNumber: 1,
+        student: null, gradeClosed: false },
+    ], nextAfter: null });
+    http.expectOne(`${execution}/own-attempts/40/correction`).flush({
+      score: 3, maxScore: 3, finalScore: 18.5, overallFeedback: 'Bien', answers: [
+        { questionId: 18, questionText: 'Elige', questionType: 'MULTIPLE_CHOICE', selectedOptionId: 31, selectedOptionText: 'A',
+          answerText: null, correct: true, points: 1, pointsAwarded: 1, teacherFeedback: null, correctOptionText: 'A', explanation: null },
+      ],
+    });
+    expect(detail).toEqual(expect.objectContaining({
+      reviewAvailable: true, reviewLocked: false, gradeClosed: true, finalScore: 18.5, percentage: 92.5, overallFeedback: 'Bien',
+      answers: [expect.objectContaining({ selectedOptionText: 'A', correct: true, points: 1, pointsAwarded: 1, reviewed: true })],
+    }));
+    http.verify();
+  });
 });
