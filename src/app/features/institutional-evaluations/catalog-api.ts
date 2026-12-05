@@ -24,6 +24,8 @@ export interface DeliveryRow extends DeliveryKey {
   windowOpen: boolean;
   remainingAttempts: number;
   activeAttempt: boolean;
+  /** Entrega retirada o evaluación archivada: sin intentos nuevos; el intento en curso sigue hasta su plazo. */
+  withdrawn?: boolean;
 }
 export interface RevisionRow extends RevisionKey {
   revisionNumber: number;
@@ -37,6 +39,8 @@ export interface RevisionRow extends RevisionKey {
   /** Archivada: no admite cambios ni asignaciones nuevas. Ausente en servidores anteriores. */
   archived?: boolean;
   canArchive?: boolean;
+  /** Creada en la sección consultada o entregada en ella. Ausente en servidores anteriores (se asume que sí). */
+  inClass?: boolean;
 }
 /** Entrega de una evaluación en la sección, con su estado de retiro. */
 export interface ClassDelivery extends DeliveryKey {

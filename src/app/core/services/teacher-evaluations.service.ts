@@ -182,7 +182,7 @@ export class TeacherEvaluationsService {
    * Solo de intentos de evaluaciones propias; no incluye respuestas ni claves.
    */
   getAttemptTraceability(attemptId: number,page=0): Observable<AttemptTraceabilityResponse> {
-    if (this.scope.teacherMode) return this.results.traceability(attemptId);
+    if (this.scope.teacherMode) return this.results.traceability(attemptId, page);
     return this.http.get<AttemptTraceabilityResponse>(
       `${this.baseUrl}/attempts/${attemptId}/traceability`, {params:{page,size:25}}
     );

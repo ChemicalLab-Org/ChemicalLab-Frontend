@@ -1,6 +1,8 @@
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
 import { WhiteboardViewContext, studentBoardContext } from '../../../core/services/whiteboard-view-context';
+import { WhiteboardSectionFeed } from '../../../core/services/whiteboard-section-feed.service';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -36,7 +38,7 @@ type WhiteboardTab = 'live' | 'history';
 @Component({
   selector: 'app-student-whiteboards',
   standalone: true,
-  providers: [{ provide: WhiteboardViewContext, useFactory: studentBoardContext }, StudentWhiteboardService],
+  providers: [{ provide: WhiteboardViewContext, useFactory: studentBoardContext }, StudentWhiteboardService, WhiteboardSectionFeed],
   imports: [PaginationComponent,SidebarComponent,StudentScopeComponent],
   styleUrls: ['./student-whiteboards.component.scss'],
   template: `
@@ -278,6 +280,11 @@ export class StudentWhiteboardsComponent {
 
   constructor() {
     this.loadLive();
+    // Pizarras creadas, cerradas o con otro estado en la sección: la lista se actualiza sin pulsar Actualizar.
+    inject(WhiteboardSectionFeed).changes.pipe(takeUntilDestroyed()).subscribe(() => {
+      this.loadLive(true);
+      if (this.historyLoaded) this.loadHistory(true);
+    });
   }
 
   selectTab(tab: WhiteboardTab): void {
@@ -306,27 +313,35 @@ export class StudentWhiteboardsComponent {
 
   changeLivePage(page:number):void{this.livePage.set(page);this.loadLive();}
   changeHistoryPage(page:number):void{this.historyPage.set(page);this.loadHistory();}
-  loadLive(): void {
-    this.liveLoading.set(true);
-    this.liveError.set(null);
+  /** quiet: actualización por aviso o sondeo, sin indicador de carga ni borrar la lista si falla. */
+  loadLive(quiet = false): void {
+    if (quiet && this.liveLoading()) return;
+    if (!quiet) {
+      this.liveLoading.set(true);
+      this.liveError.set(null);
+    }
     const request=++this.liveRequest;
     this.whiteboardService.listActiveSessions(this.livePage()).subscribe({
       next: (sessions) => {
         if(request!==this.liveRequest)return;
         this.liveSessions.set(sessions.content);this.livePages.set(sessions.totalPages);this.liveTotal.set(sessions.totalElements);
+        this.liveError.set(null);
         this.liveLoading.set(false);
       },
       error: (err: unknown) => {
-        if(request!==this.liveRequest)return;
+        if(request!==this.liveRequest || quiet)return;
         this.liveError.set(this.extractError(err, 'Ocurrió un error al cargar las sesiones.'));
         this.liveLoading.set(false);
       },
     });
   }
 
-  loadHistory(): void {
-    this.historyLoading.set(true);
-    this.historyError.set(null);
+  loadHistory(quiet = false): void {
+    if (quiet && this.historyLoading()) return;
+    if (!quiet) {
+      this.historyLoading.set(true);
+      this.historyError.set(null);
+    }
     const request=++this.historyRequest;
     this.whiteboardService.listHistory(this.historyPage()).subscribe({
       next: (items) => {
@@ -336,7 +351,7 @@ export class StudentWhiteboardsComponent {
         this.historyLoaded = true;
       },
       error: (err: unknown) => {
-        if(request!==this.historyRequest)return;
+        if(request!==this.historyRequest || quiet)return;
         this.historyError.set(this.extractError(err, 'Ocurrió un error al cargar el historial.'));
         this.historyLoading.set(false);
       },

@@ -30,7 +30,9 @@ export class InstitutionalEvaluationsAdapter {
   list(): Observable<EvaluationResponse[]> {
     return this.scope.run(scope => forkJoin({ rows: this.revisions(scope), deliveries: this.deliveries(scope) }).pipe(
       switchMap(({ rows, deliveries }) => {
-        const latest = [...latestRevisions(rows).values()].sort((a, b) => b.evaluationId - a.evaluationId);
+        // El catálogo lista todo lo que el docente puede gestionar en el colegio: la pantalla solo muestra la sección activa.
+        const latest = [...latestRevisions(rows).values()].filter(row => row.inClass !== false)
+          .sort((a, b) => b.evaluationId - a.evaluationId);
         if (!latest.length) return of([]);
         return forkJoin(latest.map(row => this.draft(scope, row).pipe(catchError(() => of(null)), map(draft =>
           summary(row, draft?.payload ?? null, deliveries.filter(d => d.evaluationId === row.evaluationId))))));

@@ -12,6 +12,13 @@ import { TeacherScopeService, sectionGroup } from './teacher-scope.service';
 /** La nota institucional se expresa en la escala vigesimal del colegio. */
 const SCALE = 20;
 
+/** Trazabilidad del intento institucional tal como la entrega el servidor. */
+type Trace = Pick<AttemptTraceabilityResponse, 'startedAt' | 'submittedAt' | 'timeUsedSeconds' | 'trackTabExit'
+  | 'totalEvents' | 'tabExitCount' | 'tabReturnCount' | 'exitAttemptCount' | 'toolsUsed' | 'events'> & {
+  readonly status: string; readonly page: number; readonly size: number; readonly totalElements: number;
+  readonly totalPages: number;
+};
+
 /**
  * Resultados y revisión de intentos del docente institucional con la forma de las pantallas originales.
  * Los intentos de la sección se leen del catálogo institucional; cada revisión, de su entrega.
@@ -62,14 +69,18 @@ export class InstitutionalResultsAdapter {
     })))));
   }
 
-  /** El registro de eventos del intento no existe en el recorrido institucional: se muestra vacío. */
-  traceability(attemptId: number): Observable<AttemptTraceabilityResponse> {
-    return this.scope.run(scope => this.row(scope, attemptId).pipe(map(row => ({
-      attemptId, evaluationId: row.evaluationId, evaluationTitle: row.title, studentId: 0, studentCode: '',
-      studentName: row.student ?? 'Estudiante', finalStatus: status(row.status), startedAt: null, submittedAt: null,
-      timeUsedSeconds: null, trackTabExit: false, totalEvents: 0, tabExitCount: 0, tabReturnCount: 0, exitAttemptCount: 0,
-      toolsUsed: [], events: [], eventsPage: { content: [], number: 0, size: 25, totalElements: 0, totalPages: 0 },
-    }))));
+  /** Trazabilidad registrada por el servidor para el intento institucional, con la forma de la pantalla original. */
+  traceability(attemptId: number, page = 0): Observable<AttemptTraceabilityResponse> {
+    return this.scope.run(scope => this.row(scope, attemptId).pipe(switchMap(row =>
+      this.api.read<Trace>(this.api.execution(scope, row) + `/attempts/${attemptId}/events?page=${page}&size=25`).pipe(map(trace => ({
+        attemptId, evaluationId: row.evaluationId, evaluationTitle: row.title, studentId: 0, studentCode: '',
+        studentName: row.student ?? 'Estudiante', finalStatus: status(trace.status), startedAt: trace.startedAt,
+        submittedAt: trace.submittedAt, timeUsedSeconds: trace.timeUsedSeconds, trackTabExit: trace.trackTabExit,
+        totalEvents: trace.totalEvents, tabExitCount: trace.tabExitCount, tabReturnCount: trace.tabReturnCount,
+        exitAttemptCount: trace.exitAttemptCount, toolsUsed: trace.toolsUsed, events: trace.events,
+        eventsPage: { content: trace.events, number: trace.page, size: trace.size, totalElements: trace.totalElements,
+          totalPages: trace.totalPages },
+      }))))));
   }
 
   review(attemptId: number): Observable<TeacherAttemptReviewResponse> {

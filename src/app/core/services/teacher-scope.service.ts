@@ -1,7 +1,7 @@
 import { Injectable, Injector, computed, inject } from '@angular/core';
 import { CanActivateFn } from '@angular/router';
 import { toObservable } from '@angular/core/rxjs-interop';
-import { Observable, filter, map, switchMap, take } from 'rxjs';
+import { Observable, defer, filter, map, of, switchMap, take } from 'rxjs';
 import { ClassChoice, InstitutionalCatalogApi } from '../../features/institutional-evaluations/catalog-api';
 import { AuthService } from './auth.service';
 import { InstitutionContextService, teacherSchoolStates } from './institution-context.service';
@@ -56,9 +56,11 @@ export class TeacherScopeService {
    */
   run<T>(request: (scope: ClassChoice) => Observable<T>): Observable<T> {
     if (!this.context.active) this.start();
-    return this.section$.pipe(
-      filter((scope): scope is ClassChoice => !!scope),
-      take(1),
+    // La sección se lee al suscribirse: la copia observable de la señal puede ir un ciclo por detrás del selector.
+    return defer(() => {
+      const now = this.context.section();
+      return now ? of(now) : this.section$.pipe(filter((scope): scope is ClassChoice => !!scope), take(1));
+    }).pipe(
       switchMap(scope => {
         const tag = this.context.tag();
         return request(scope).pipe(this.context.current(tag));
