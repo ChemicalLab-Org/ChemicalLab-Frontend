@@ -2,6 +2,8 @@ import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { InstitutionalConceptsAdapter } from './institutional-concepts.adapter';
+import { InstitutionalStudentConceptsAdapter } from './institutional-student-concepts.adapter';
+import { StudentScopeService } from './student-scope.service';
 import { TeacherScopeService } from './teacher-scope.service';
 import { environment } from '../../../environments/environment';
 import {
@@ -26,9 +28,12 @@ export class ConceptMaterialsService {
   private readonly http = inject(HttpClient);
   private readonly scope = inject(TeacherScopeService);
   private readonly institutional = inject(InstitutionalConceptsAdapter);
+  private readonly studentScope = inject(StudentScopeService);
+  private readonly studentContents = inject(InstitutionalStudentConceptsAdapter);
   private readonly baseUrl = `${environment.apiUrl}/concepts`;
 
   listMaterials(conceptId:number,page=0):Observable<QueryPage<ConceptMaterialResponse>> {
+    if (this.studentScope.studentMode) return this.studentContents.materials(conceptId, page);
     if (this.scope.teacherMode) return this.institutional.materials(conceptId, page);
     return this.http.get<QueryPage<ConceptMaterialResponse>>(`${this.baseUrl}/${conceptId}/materials`,{params:{page,size:25}});
   }
@@ -76,6 +81,7 @@ export class ConceptMaterialsService {
    * previsualizar imágenes validadas; PDF/PPT/PPTX se descargan como adjuntos.
    */
   downloadMaterial(conceptId: number, materialId: number): Observable<Blob> {
+    if (this.studentScope.studentMode) return this.studentContents.download(conceptId, materialId);
     if (this.scope.teacherMode) return this.institutional.download(conceptId, materialId);
     return this.http.get(
       `${this.baseUrl}/${conceptId}/materials/${materialId}/download`,

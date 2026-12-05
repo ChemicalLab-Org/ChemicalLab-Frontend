@@ -20,6 +20,7 @@ import { STUDENT_NAV_ITEMS } from '../../shared/components/sidebar/student-nav';
 import { TEACHER_NAV_ITEMS } from '../../shared/components/sidebar/teacher-nav';
 import { ADMIN_NAV_ITEMS } from '../../shared/components/sidebar/admin-nav';
 import { StudentConceptsService } from './services/student-concepts.service';
+import { StudentScopeComponent } from '../../shared/components/student-scope/student-scope.component';
 import {
   ConceptCategory,
   ConceptMaterialResponse,
@@ -73,7 +74,7 @@ const LEGACY_CATEGORY_ORDER: string[] = [
 @Component({
   selector: 'app-concepts',
   standalone: true,
-  imports: [PaginationComponent,SidebarComponent],
+  imports: [PaginationComponent,SidebarComponent,StudentScopeComponent],
   styleUrls: ['./concepts.component.scss'],
   template: `
     <div class="layout">
@@ -86,6 +87,7 @@ const LEGACY_CATEGORY_ORDER: string[] = [
       />
 
       <main class="main">
+        <app-student-scope (changed)="closeConcept(); reload()" />
         <!-- Estado: cargando -->
         @if (loading()) {
           <header class="concepts-header">
