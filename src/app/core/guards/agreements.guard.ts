@@ -5,7 +5,7 @@ import { catchError, map, of } from 'rxjs';
 import { AgreementsService } from '../services/agreements.service';
 import { AuthService } from '../services/auth.service';
 
-export const agreementsGuard: CanActivateFn = () => {
+export const agreementsGuard: CanActivateFn = (route) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   const agreements = inject(AgreementsService);
@@ -14,7 +14,7 @@ export const agreementsGuard: CanActivateFn = () => {
   const review = router.createUrlTree(['/auth/completar-acceso']);
 
   return agreements.overview().pipe(
-    map((state) => (state.globalBlocked || state.institutionalPending) ? review : true),
+    map((state) => (state.globalBlocked || (state.institutionalPending && !route?.data?.['institutionalPendingAllowed'])) ? review : true),
     // Serve the same Angular build while an earlier backend is still running.
     catchError((error: HttpErrorResponse) => of(error.status === 404 ? true : review)),
   );

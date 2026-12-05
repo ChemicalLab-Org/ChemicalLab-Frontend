@@ -58,6 +58,7 @@
               <dt>Próxima cortesía</dt><dd>{{ info.school.next_courtesy_start | date:'dd/MM/yyyy HH:mm':'-0500' }} (Lima)</dd>
             }
           </dl>
+          <a class="text-control" routerLink="/plataforma/casos-academicos" [queryParams]="{ colegio: info.school.id }">Revisar casos de participación académica</a>
         </section>
         <section class="sheet">
           <div class="heading"><h2>Administradores</h2>

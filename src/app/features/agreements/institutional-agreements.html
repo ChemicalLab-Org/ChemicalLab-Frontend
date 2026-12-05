@@ -1,7 +1,11 @@
-<section class="institutional-agreements" aria-labelledby="institutional-documents-title">
-  <h2 id="institutional-documents-title">{{ personal ? 'Autorizaciones opcionales' : 'Contrato y autorizaciones' }}</h2>
-  <p class="management-description">{{ personal ? 'Consulta las finalidades específicas y modifica tus decisiones cuando lo necesites.' : 'Gestiona los documentos que te corresponden en este colegio.' }}</p>
-  @if (personal) { <p><a routerLink="/privacidad">Volver al aviso de privacidad</a></p> }
+<main class="institutional-agreements agreements-page" aria-labelledby="institutional-documents-title">
+  <h1 id="institutional-documents-title">{{ personal ? 'Autorizaciones opcionales' : 'Condiciones institucionales' }}</h1>
+  @if (personal) {
+    <p class="management-description">Consulta las finalidades específicas y modifica tus decisiones cuando lo necesites.</p>
+    <p><a routerLink="/privacidad">Volver al aviso de privacidad</a></p>
+  } @else {
+    <p><a routerLink="/administracion-institucional" [queryParams]="{ institucion: institutionId() }">Volver a Inicio</a></p>
+  }
   @if (status()) { <p class="management-success" role="status">{{ status() }}</p> }
   @if (error()) { <p role="alert">{{ error() }}</p> }
   @if (overview()) {
@@ -56,4 +60,4 @@
     </details>
   } @else if (error()) { <button type="button" (click)="loadOverview()">Volver a consultar</button> }
   @else { <p role="status">Cargando documentos…</p> }
-</section>
+</main>

@@ -42,7 +42,7 @@ const teacherRoutes: Routes = [
   ['teacher-dashboard', undefined], ['docencia/estudiantes', 'students'], ['docencia/contenidos', 'contents'],
   ['docencia/evaluaciones', 'evaluations'], ['docencia/resultados', 'results'], ['docencia/pizarras', 'boards'],
 ].map(([path, teacherSection]) => ({
-  path, loadComponent: teacherDashboard, data: { teacherSection },
+  path, loadComponent: teacherDashboard, data: { teacherSection, accountControls: 'teacher' },
   canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, teacherAccessGuard],
   canDeactivate: [(component: TeacherDashboardComponent) => component.canLeaveSection()],
 }));
@@ -50,7 +50,7 @@ const teacherRoutes: Routes = [
 export const routes: Routes = [
   { path: '', redirectTo: 'auth/login', pathMatch: 'full' },
 
-  { path: 'auth/login', component: LoginComponent },
+  { path: 'auth/login', component: LoginComponent, data: { accountControls: 'hidden' } },
   {
     path: 'soporte',
     title: 'Ayuda y soporte | ChemicalLab',
@@ -69,14 +69,20 @@ export const routes: Routes = [
   },
   {
     path: 'mi-cuenta/acuerdos/revisiones',
-    redirectTo: 'administracion-institucional/autorizaciones',
+    redirectTo: 'administracion-institucional',
     pathMatch: 'full',
   },
   {
     path: 'administracion-institucional/autorizaciones',
-    canActivate: [authGuard, agreementsGuard],
-    loadComponent: () => import('./features/agreements/agreement-reviews.component')
-      .then((module) => module.AgreementReviewsComponent),
+    redirectTo: 'administracion-institucional',
+    pathMatch: 'full',
+  },
+  {
+    path: 'plataforma/casos-academicos',
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
+    data: { platformModule: 'academicCases', accountControls: 'sidebar' },
+    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
+      .then(m => m.InstitutionalAdministrationComponent),
   },
   {
     path: 'mi-cuenta/acuerdos/:id',
@@ -95,7 +101,7 @@ export const routes: Routes = [
     path: 'auth/completar-acceso',
     loadComponent: accessSetup,
     canActivate: [authGuard],
-    data: { onboarding: true },
+    data: { onboarding: true, accountControls: 'hidden' },
     title: 'Completa tu acceso | ChemicalLab',
   },
   {
@@ -110,6 +116,7 @@ export const routes: Routes = [
   {
     path: 'dashboard',
     component: RoleRedirectComponent,
+    data: { institutionalPendingAllowed: true, accountControls: 'hidden' },
     canActivate: [authGuard, agreementsGuard],
   },
 
@@ -208,11 +215,13 @@ export const routes: Routes = [
   },
   {
     path: 'admin/system-status',
+    data: { accountControls: 'sidebar' },
     component: SystemStatusComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
   {
     path: 'admin/logs',
+    data: { accountControls: 'sidebar' },
     component: AdminLogsComponent,
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
   },
@@ -300,25 +309,35 @@ export const routes: Routes = [
   },
 
   {
+    path: 'administracion-institucional/condiciones',
+    title: 'Condiciones institucionales | ChemicalLab',
+    data: { accountControls: 'hidden', institutionalPendingAllowed: true },
+    loadComponent: () => import('./features/agreements/institutional-agreements.component')
+      .then(module => module.InstitutionalAgreementsComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
+  },
+  {
     path: 'suscripcion-institucional',
-    loadComponent: () => import('./features/institutional-subscriptions/institutional-subscriptions.component')
-      .then(m => m.InstitutionalSubscriptionsComponent),
-    canActivate: [authGuard, temporaryPasswordGuard],
+    data: { schoolModule: 'subscription', accountControls: 'sidebar', institutionalPendingAllowed: true },
+    loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
+      .then(m => m.InstitutionalAdministrationComponent),
+    canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],
   },
   {
     path: 'plataforma/cortesias',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'courtesies' },
+    data: { module: 'courtesies', accountControls: 'sidebar' },
   },
   {
     path: 'plataforma/usuarios',
     loadComponent: () => import('./features/institutional-administration/platform-tools.component').then(m => m.PlatformToolsComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard, platformGuard],
-    data: { module: 'users' },
+    data: { module: 'users', accountControls: 'sidebar' },
   },
   {
     path: 'administracion-institucional',
+    data: { accountControls: 'sidebar', institutionalPendingAllowed: true },
     loadComponent: () => import('./features/institutional-administration/institutional-administration.component')
       .then(m => m.InstitutionalAdministrationComponent),
     canActivate: [authGuard, temporaryPasswordGuard, agreementsGuard],

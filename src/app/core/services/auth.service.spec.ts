@@ -267,14 +267,24 @@ describe('T02 persisted authentication client', () => {
     http.expectNone(`${base}/auth/logout`);
   });
 
-  it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('offers global logout to temporary %s', async (role) => {
+  it.each(['ADMINISTRADOR', 'DOCENTE', 'ESTUDIANTE'] as const)('keeps a local exit and hides the global bar for temporary %s', async (role) => {
     login(role, true);
     const fixture = TestBed.createComponent(SessionControlsComponent);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('nav')).toBeNull();
+    navigate.mockRestore();
+    router.resetConfig([{ path: 'auth/completar-acceso', component: ChangePasswordComponent }]);
+    await router.navigateByUrl('/auth/completar-acceso');
+    navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    fixture.detectChanges();
     await fixture.whenStable();
-    const buttons = Array.from(fixture.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
-    const global = buttons.find(button => button.textContent?.includes('todas'))!;
-    expect(global).toBeDefined(); global.click();
-    http.expectOne(`${base}/auth/logout-all`).flush(null);
+    expect(fixture.nativeElement.querySelector('nav')).toBeNull();
+    const setup = TestBed.createComponent(ChangePasswordComponent);
+    await setup.whenStable();
+    const buttons = Array.from(setup.nativeElement.querySelectorAll('button')) as HTMLButtonElement[];
+    const exit = buttons.find(button => button.textContent?.trim() === 'Cerrar sesión')!;
+    expect(exit).toBeDefined(); exit.click();
+    http.expectOne(`${base}/auth/logout`).flush(null);
     expect(navigate).toHaveBeenCalledWith('/auth/login');
   });
 });

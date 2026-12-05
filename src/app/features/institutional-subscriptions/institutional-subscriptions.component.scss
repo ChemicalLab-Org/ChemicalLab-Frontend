@@ -11,3 +11,8 @@ label { display: inline-flex; align-items: center; gap: .65rem; margin-right: .7
 select, button { font: inherit; padding: .45rem .65rem; }
 .notice { border-left: .25rem solid #43717d; padding: .65rem .9rem; background: #ecf5f6; color: #12323d; margin-top: 1rem; }
 li + li { margin-top: .45rem; }
+
+.subscription { max-width: 60rem; color: var(--color-neutral-800); }
+.subscription section { margin: 0 0 var(--space-4); border-color: var(--color-neutral-200); border-radius: var(--radius-lg); background: white; }
+.price { color: var(--color-primary-800); font-size: 1.35rem; }
+.subscription button, .subscription .actions a { border: 1px solid var(--color-neutral-300); border-radius: var(--radius-md); background: white; padding: .55rem .8rem; }

@@ -8,6 +8,7 @@ export interface SidebarNavItem {
   readonly label: string;
   readonly icon: string;
   readonly route: string;
+  readonly selected?: boolean;
   readonly disabled?: boolean;
   readonly activeWithQuery?: boolean;
   /**
@@ -46,12 +47,16 @@ export interface SidebarNavItem {
 
       <nav class="sidebar__nav">
         @for (item of navItems; track item.route) {
-          @let active = isActive(item.route, item.activeWithQuery);
+          @let active = item.selected ?? isActive(item.route, item.activeWithQuery);
           <a
             class="sidebar__nav-item"
             [class.sidebar__nav-item--active]="active"
             [class.sidebar__nav-item--disabled]="item.disabled"
             [attr.href]="item.disabled || item.action ? null : item.route"
+            [attr.role]="item.action ? 'button' : null"
+            [attr.tabindex]="item.action && !item.disabled ? 0 : null"
+            (keydown.enter)="activateAction($event, item)"
+            (keydown.space)="activateAction($event, item)"
             [attr.aria-current]="active ? 'page' : null"
             [attr.title]="item.disabled ? 'Próximamente' : null"
             (click)="onNavClick($event, item)"
@@ -154,12 +159,17 @@ export class SidebarComponent {
     return current === route || current.startsWith(route + '/');
   }
 
-  onNavClick(event: MouseEvent, item: SidebarNavItem): void {
+  activateAction(event: Event, item: SidebarNavItem): void {
+    if (item.action) this.onNavClick(event, item);
+  }
+
+  onNavClick(event: Event, item: SidebarNavItem): void {
     event.preventDefault();
     if (item.disabled) {
       return;
     }
     if (item.action) {
+      this.expanded.set(false);
       this.onAction.emit(item.action);
       return;
     }

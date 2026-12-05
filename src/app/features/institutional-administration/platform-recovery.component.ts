@@ -14,22 +14,26 @@ import { PlatformDialogComponent } from './platform-dialog.component';
       <dt>Contraseña temporal</dt><dd><code>{{ credential().temporaryPassword }}</code></dd></dl>
     @if (copyStatus()) { <p role="status">{{ copyStatus() }}</p> }
     <div class="actions end">
-      <button type="button" class="btn btn-secondary" (click)="copyUsername()">Copiar usuario</button>
+      <button type="button" class="btn btn-secondary" (click)="copy(credential().username, 'Usuario')">Copiar usuario</button>
+      @if (copyPassword()) {
+        <button type="button" class="btn btn-secondary" (click)="copy(credential().temporaryPassword, 'Contraseña')">Copiar contraseña</button>
+      }
       <button type="button" class="btn btn-primary" (click)="completed.emit()">Completar entrega</button>
     </div>
   `,
 })
 export class PlatformCredentialContentComponent {
-  readonly credential = input.required<IssuedCredential>();
+  readonly credential = input.required<Pick<IssuedCredential, 'username' | 'temporaryPassword'>>();
+  readonly copyPassword = input(false);
   readonly completed = output<void>();
   readonly copyStatus = signal('');
 
-  async copyUsername(): Promise<void> {
+  async copy(value: string, label: string): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.credential().username);
-      this.copyStatus.set('Usuario copiado.');
+      await navigator.clipboard.writeText(value);
+      this.copyStatus.set(label === 'Usuario' ? 'Usuario copiado.' : 'Contraseña copiada.');
     } catch {
-      this.copyStatus.set('No se pudo copiar. Puedes seleccionar el nombre de usuario y copiarlo.');
+      this.copyStatus.set('No se pudo copiar. Selecciona el valor y cópialo manualmente.');
     }
   }
 }

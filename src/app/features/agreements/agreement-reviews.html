@@ -1,34 +1,30 @@
-<main class="agreements-page">
-  <h1>Autorizaciones de participación académica</h1>
-  <p><a routerLink="/administracion-institucional">Volver a administración institucional</a></p>
+<section class="agreements-page">
+  <h1>Casos de participación académica</h1>
+  <p><a routerLink="/administracion-institucional" [queryParams]="{ ficha: institution }">Volver a la ficha del colegio</a></p>
   @if (error()) { <p role="alert">{{ error() }}</p> }
   <p role="status">{{ status() }}</p>
 
   @if (permissions(); as access) {
-    @if (institution || access.schools.length) {
+    @if (institution && access.platform) {
       <form #reviewForm="ngForm" (ngSubmit)="save()" class="review-form">
         <fieldset [disabled]="busy()">
           <legend>Ámbito de la revisión</legend>
-          @if (access.schools.length) {
-            <label>Colegio
-              <select name="institution" required [(ngModel)]="institution" (ngModelChange)="schoolChanged()">
-                @for (school of access.schools; track school.id) { <option [ngValue]="school.id">{{ school.name }}</option> }
-              </select>
-            </label>
-          }
           <label>Alumno
             <select name="membership" required [(ngModel)]="membership" (ngModelChange)="changeScope()">
-              <option [ngValue]="null">Selecciona un alumno</option>
-              @for (member of members(); track member.id) { <option [ngValue]="member.id">{{ member.name }}</option> }
+              <option [ngValue]="null">{{ members().length ? 'Selecciona un alumno' : 'Sin casos registrados' }}</option>
+              @for (member of members(); track member.id) {
+                <option [ngValue]="member.id">{{ member.name }} · {{ results[member.caseStatus] }} · Miembro #{{ member.id }}</option>
+              }
             </select>
           </label>
           @if (nextMember(); as cursor) { <button type="button" (click)="loadMembers(cursor)">Más alumnos</button> }
           <button type="button" [disabled]="!institution || !membership" (click)="load()">Consultar revisiones</button>
         </fieldset>
 
+        @if (membership) {
         <fieldset [disabled]="busy()">
           <legend>Resultado de la verificación</legend>
-          <p>Registra el resultado de verificar la autorización de la persona facultada para esta finalidad. Si se requiere autorización y sigue pendiente, la participación académica en ese colegio queda limitada.</p>
+          <p>Consulta el expediente con el colegio. Registra una nueva revisión solo después de verificar la autorización vigente o el fundamento por el que dejó de ser exigible.</p>
           <label>Resultado
             <select name="result" required [(ngModel)]="result">
               <option value="">Selecciona el resultado</option>
@@ -58,6 +54,7 @@
           <p id="reference-help">Usa el código del expediente. Los documentos y datos de identidad se gestionan en el expediente autorizado.</p>
           <button type="submit" [disabled]="reviewForm.invalid || busy()">Registrar revisión</button>
         </fieldset>
+        }
       </form>
       @if (entries(); as rows) {
         <section aria-labelledby="reviews-history">
@@ -78,7 +75,7 @@
         </section>
       }
     } @else {
-      <p>Tu cuenta carece de facultades de revisión.</p>
+      <p>Abre los casos desde la ficha del colegio.</p>
     }
   }
-</main>
+</section>

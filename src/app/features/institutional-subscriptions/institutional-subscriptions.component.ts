@@ -1,9 +1,9 @@
-import { CurrencyPipe, DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { Component, DestroyRef, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink, ActivatedRoute } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { Observable, Subject, finalize, takeUntil } from 'rxjs';
 import { environment } from '../../../environments/environment';
 
@@ -16,6 +16,8 @@ interface Overview {
   mode: 'DISABLED' | 'LOCAL_TEST' | 'MERCADO_PAGO_TEST';
   name: string;
   administrativeActive: boolean;
+  administrativeStatus?: 'ENABLED' | 'PENDING' | 'SUSPENDED';
+  paymentsEnabled?: boolean;
   canContract: boolean;
   canCancel: boolean;
   plan: Plan;
@@ -34,7 +36,7 @@ interface Operation { id: number; event: string; outcome: string | null; recorde
 
 @Component({
   selector: 'app-institutional-subscriptions',
-  imports: [CurrencyPipe, DatePipe, DecimalPipe, FormsModule, RouterLink],
+  imports: [DatePipe, DecimalPipe, FormsModule],
   templateUrl: './institutional-subscriptions.component.html',
   styleUrl: './institutional-subscriptions.component.scss',
 })
@@ -60,7 +62,7 @@ export class InstitutionalSubscriptionsComponent {
     AWAITING_ENABLEMENT: 'Pendiente de habilitación',
     TRIAL: 'Prueba vigente', PAID: 'Período pagado vigente', CANCELLED_PAID: 'Renovación cancelada, período pagado vigente',
     COURTESY_GRANT: 'Cortesía concedida', COURTESY_EXTEND: 'Cortesía ampliada', COURTESY_WITHDRAW: 'Cortesía retirada',
-    EXPIRED: 'Sin vigencia', CANCELLATION_PENDING: 'Cancelación en trámite', AUTHORIZED_UNPAID: 'Cobro recurrente autorizado, pendiente de pago',
+    EXPIRED: 'Vigencia comercial vencida', CANCELLATION_PENDING: 'Cancelación en trámite', AUTHORIZED_UNPAID: 'Cobro recurrente autorizado, pendiente de pago',
     RENEWAL_PAUSED: 'Renovación pausada', CHECKOUT_PENDING: 'Pendiente de autorización en Mercado Pago',
     VERIFYING: 'Verificando la solicitud de checkout',
     SCHOOL_VERIFIED: 'Institución verificada', AUTHORITY_VERIFIED: 'Representación comercial verificada',
@@ -72,7 +74,13 @@ export class InstitutionalSubscriptionsComponent {
     APPROVED: 'Aprobado', PENDING: 'Pendiente', FAILED: 'Fallido', REVERSED: 'Revertido',
   };
 
-  constructor() { this.loadSchools(); }
+  readonly institutionId = input<number | null>(null);
+
+  ngOnInit(): void {
+    const school = this.institutionId();
+    if (school !== null) this.select(school);
+    else this.loadSchools();
+  }
 
   loadSchools(after = 0): void {
     this.issue.set('');
