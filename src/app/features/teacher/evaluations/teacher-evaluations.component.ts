@@ -1,5 +1,7 @@
 import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { academicDate } from '../../../shared/utils/academic-time.util';
+import { GradeLabelPipe, groupLabel } from '../../../shared/pipes/grade-label.pipe';
+import { TeacherScopeService, sectionGroup } from '../../../core/services/teacher-scope.service';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -52,7 +54,7 @@ interface SectionOption {
 @Component({
   selector: 'app-teacher-evaluations',
   standalone: true,
-  imports: [ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
+  imports: [GradeLabelPipe, ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-evaluations.component.scss'],
   template: `
     <div class="layout">
@@ -546,7 +548,7 @@ interface SectionOption {
                   @for (a of activeAssignments(d); track a.id) {
                     <div class="assignment-row">
                       <div class="assignment-row__info">
-                        <span class="badge badge-primary">{{ a.grade }}° {{ a.section }}</span>
+                        <span class="badge badge-primary">{{ a.grade | gradeLabel }} {{ a.section }}</span>
                         <span class="assignment-row__date">
                           @if (a.startAt) { Inicio {{ formatDateTime(a.startAt) }} · }
                           @if (a.dueAt) { Cierre {{ formatDateTime(a.dueAt) }} · }
@@ -727,8 +729,13 @@ interface SectionOption {
           </header>
 
           <form [formGroup]="assignForm" (ngSubmit)="submitAssign()" class="modal__body">
+            @if (institutional) {
+            <p class="modal__text">Sección: {{ scope.currentName() }}</p>
+            } @else {
             <p class="modal__text">Selecciona una de tus secciones con estudiantes registrados.</p>
+            }
             <div class="form-grid">
+              @if (!institutional) {
               <div class="form-group form-group--full">
                 <label class="form-label" for="sectionKey">Sección</label>
                 <select
@@ -742,6 +749,7 @@ interface SectionOption {
                   }
                 </select>
               </div>
+              }
               <div class="form-group">
                 <label class="form-label" for="startAt">Inicio, hora de Lima (opcional)</label>
                 <input id="startAt" class="input" type="datetime-local" formControlName="startAt" />
@@ -752,7 +760,7 @@ interface SectionOption {
               </div>
             </div>
 
-            @if (sectionOptions().length === 0) {
+            @if (!institutional && sectionOptions().length === 0) {
               <div class="alert alert-info modal__note">
                 <span class="material-icons">info</span>
                 Aún no tienes secciones con estudiantes registrados.
@@ -764,7 +772,7 @@ interface SectionOption {
                 <span class="form-label">Ya asignada a:</span>
                 <div class="assignment-chips">
                   @for (a of assignTargetAssignments(); track a.id) {
-                    <span class="badge badge-primary">{{ a.grade }}° {{ a.section }}</span>
+                    <span class="badge badge-primary">{{ a.grade | gradeLabel }} {{ a.section }}</span>
                   }
                 </div>
               </div>
@@ -781,7 +789,7 @@ interface SectionOption {
               <button type="button" class="btn btn-secondary" (click)="closeAssign()" [disabled]="assigning()">
                 Cancelar
               </button>
-              <button type="submit" class="btn btn-primary" [disabled]="assigning() || sectionOptions().length === 0">
+              <button type="submit" class="btn btn-primary" [disabled]="assigning() || (!institutional && sectionOptions().length === 0)">
                 {{ assigning() ? 'Asignando…' : 'Asignar' }}
               </button>
             </div>
@@ -867,7 +875,7 @@ interface SectionOption {
           <div class="modal__warn-icon"><span class="material-icons">link_off</span></div>
           <h2 class="modal__title">¿Desactivar la asignación?</h2>
           <p class="modal__text">
-            La sección {{ target.assignment.grade }}° {{ target.assignment.section }} dejará de ver esta evaluación.
+            La sección {{ target.assignment.grade | gradeLabel }} {{ target.assignment.section }} dejará de ver esta evaluación.
           </p>
           @if (actionError()) {
             <div class="alert alert-danger modal__note"><span class="material-icons">error_outline</span>{{ actionError() }}</div>
@@ -889,6 +897,8 @@ export class TeacherEvaluationsComponent {
   private readonly userManagementService = inject(UserManagementService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
+  readonly scope = inject(TeacherScopeService);
+  readonly institutional = this.scope.institutional;
 
   readonly navItems: readonly SidebarNavItem[] = TEACHER_NAV_ITEMS;
 
@@ -1464,7 +1474,7 @@ export class TeacherEvaluationsComponent {
     this.assignError.set(null);
     const sections = this.sectionOptions();
     this.assignForm.reset({
-      sectionKey: sections[0]?.key ?? '',
+      sectionKey: this.institutional ? 'active' : sections[0]?.key ?? '',
       startAt: '',
       dueAt: '',
     });
@@ -1499,7 +1509,9 @@ export class TeacherEvaluationsComponent {
     }
 
     const raw = this.assignForm.getRawValue();
-    const selectedSection = this.sectionOptions().find((option) => option.key === raw.sectionKey);
+    const active = this.institutional ? this.scope.current() : null;
+    const selectedSection = active ? sectionGroup(active)
+      : this.sectionOptions().find((option) => option.key === raw.sectionKey);
     if (selectedSection === undefined) {
       this.assignError.set('Aún no tienes secciones con estudiantes registrados.');
       return;
@@ -1525,7 +1537,7 @@ export class TeacherEvaluationsComponent {
       next: () => {
         this.assigning.set(false);
         this.assignTarget.set(null);
-        this.flashSuccess(`Evaluación asignada a ${request.grade}° ${request.section}.`);
+        this.flashSuccess(`Evaluación asignada a ${active ? this.scope.currentName() : groupLabel(request.grade, request.section)}.`);
         this.loadEvaluations();
         this.refreshDetail(target.id);
       },
@@ -1801,7 +1813,7 @@ function buildSectionOptions(students: readonly { grade: string; section: string
       continue;
     }
     const key = `${grade}|${section}`;
-    sections.set(key, { key, grade, section, label: `${grade}° ${section}` });
+    sections.set(key, { key, grade, section, label: groupLabel(grade, section) });
   }
   return [...sections.values()].sort(
     (a, b) =>

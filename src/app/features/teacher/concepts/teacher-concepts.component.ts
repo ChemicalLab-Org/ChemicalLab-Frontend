@@ -1,6 +1,8 @@
 import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { fileDownloadName } from '../../../shared/utils/safe-file.util';
+import { GradeLabelPipe, groupLabel } from '../../../shared/pipes/grade-label.pipe';
+import { TeacherScopeService } from '../../../core/services/teacher-scope.service';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -53,7 +55,7 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
 @Component({
   selector: 'app-teacher-concepts',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
+  imports: [GradeLabelPipe, PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-concepts.component.scss'],
   template: `
     <div class="layout">
@@ -531,7 +533,7 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
                   @for (a of activeAssignments(d); track a.id) {
                     <div class="assignment-row">
                       <div class="assignment-row__info">
-                        <span class="badge badge-primary">{{ a.grade }}° {{ a.section }}</span>
+                        <span class="badge badge-primary">{{ a.grade | gradeLabel }} {{ a.section }}</span>
                         <span class="assignment-row__date">Asignado el {{ formatDate(a.assignedAt) }}</span>
                       </div>
                       <button type="button" class="btn btn-danger btn-sm" (click)="askDeactivate(d, a)">
@@ -580,13 +582,16 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
           </header>
 
           <form [formGroup]="assignForm" (ngSubmit)="submitAssign()" class="modal__body">
+            @if (institutional) {
+            <p class="modal__text">Sección: {{ scope.currentName() }}</p>
+            } @else {
             <p class="modal__text">Selecciona el grado y la sección que verán este contenido.</p>
             <div class="form-grid">
               <div class="form-group">
                 <label class="form-label" for="grade">Grado</label>
                 <select id="grade" class="select" formControlName="grade">
                   @for (g of gradeOptions(); track g) {
-                    <option [value]="g">{{ g }}° de secundaria</option>
+                    <option [value]="g">{{ g | gradeLabel }} de secundaria</option>
                   }
                 </select>
               </div>
@@ -599,13 +604,14 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
                 </select>
               </div>
             </div>
+            }
 
             @if (activeAssignments(target).length > 0) {
               <div class="assignment-list assignment-list--compact">
                 <span class="form-label">Ya asignado a:</span>
                 <div class="assignment-chips">
                   @for (a of activeAssignments(target); track a.id) {
-                    <span class="badge badge-primary">{{ a.grade }}° {{ a.section }}</span>
+                    <span class="badge badge-primary">{{ a.grade | gradeLabel }} {{ a.section }}</span>
                   }
                 </div>
               </div>
@@ -682,7 +688,7 @@ const LEGACY_CATEGORY_LABELS: Readonly<Record<string, string>> = {
           <div class="modal__warn-icon"><span class="material-icons">link_off</span></div>
           <h2 class="modal__title">¿Desactivar la asignación?</h2>
           <p class="modal__text">
-            La sección {{ target.assignment.grade }}° {{ target.assignment.section }} dejará de ver este contenido.
+            La sección {{ target.assignment.grade | gradeLabel }} {{ target.assignment.section }} dejará de ver este contenido.
           </p>
           @if (actionError()) {
             <div class="alert alert-danger modal__note"><span class="material-icons">error_outline</span>{{ actionError() }}</div>
@@ -705,6 +711,8 @@ export class TeacherConceptsComponent {
   private readonly userManagementService = inject(UserManagementService);
   private readonly router = inject(Router);
   private readonly fb = inject(FormBuilder);
+  readonly scope = inject(TeacherScopeService);
+  readonly institutional = this.scope.institutional;
 
   readonly navItems: readonly SidebarNavItem[] = TEACHER_NAV_ITEMS;
 
@@ -838,7 +846,7 @@ export class TeacherConceptsComponent {
       }
       const sections = c.assignments
         .filter((a) => a.active)
-        .map((a) => `${a.grade}° ${a.section} ${a.grade}${a.section}`)
+        .map((a) => `${groupLabel(a.grade, a.section)} ${a.grade}${a.section}`)
         .join(' ');
       const haystack = [
         c.title,
@@ -1111,7 +1119,7 @@ export class TeacherConceptsComponent {
       next: () => {
         this.assigning.set(false);
         this.assignTarget.set(null);
-        this.flashSuccess(`Contenido asignado a ${request.grade}° ${request.section}.`);
+        this.flashSuccess(`Contenido asignado a ${this.institutional ? this.scope.currentName() : groupLabel(request.grade, request.section)}.`);
         this.refreshConcept(target.id);
       },
       error: (err: unknown) => {

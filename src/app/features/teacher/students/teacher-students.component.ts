@@ -1,6 +1,7 @@
 import { TeacherScopeComponent } from '../../../shared/components/teacher-scope/teacher-scope.component';
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
 import { passwordPolicyValidator, PASSWORD_GUIDANCE } from "../../../shared/utils/password-policy";
+import { GradeLabelPipe } from '../../../shared/pipes/grade-label.pipe';
 import { Component, computed, inject, signal } from '@angular/core';
 import { TeacherScopeService } from '../../../core/services/teacher-scope.service';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -39,7 +40,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
 @Component({
   selector: 'app-teacher-students',
   standalone: true,
-  imports: [PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
+  imports: [GradeLabelPipe, PaginationComponent,ReactiveFormsModule, SidebarComponent, TeacherScopeComponent],
   styleUrls: ['./teacher-students.component.scss'],
   template: `
     <div class="layout">
@@ -85,10 +86,11 @@ type StatusFilter = 'all' | 'active' | 'inactive';
           </div>
 
           <div class="toolbar__filters">
+            @if (!institutional) {
             <select class="select toolbar__select" [value]="gradeFilter()" (change)="onGradeFilter($event)">
               <option value="">Todos los grados</option>
               @for (g of grades(); track g) {
-                <option [value]="g">{{ g }}°</option>
+                <option [value]="g">{{ g | gradeLabel }}</option>
               }
             </select>
 
@@ -98,6 +100,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                 <option [value]="s">Sección {{ s }}</option>
               }
             </select>
+            }
 
             <select class="select toolbar__select" [value]="statusFilter()" (change)="onStatusFilter($event)">
               <option value="all">Todos los estados</option>
@@ -154,7 +157,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                       </div>
                     </td>
                     <td class="text-mono code-cell">{{ s.studentCode }}</td>
-                    <td>{{ s.grade }}°</td>
+                    <td>{{ s.grade | gradeLabel }}</td>
                     <td><span class="badge badge-neutral">{{ s.section }}</span></td>
                     <td>
                       @if (s.active) {
@@ -276,7 +279,7 @@ type StatusFilter = 'all' | 'active' | 'inactive';
                 <label class="form-label" for="grade">Grado</label>
                 <select id="grade" class="select" formControlName="grade" [class.input-error]="isInvalid('grade')">
                   @for (g of gradeOptions; track g) {
-                    <option [value]="g">{{ g }}° de secundaria</option>
+                    <option [value]="g">{{ g | gradeLabel }} de secundaria</option>
                   }
                 </select>
               </div>
