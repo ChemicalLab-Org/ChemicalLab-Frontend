@@ -1,4 +1,6 @@
 import { PaginationComponent } from '../../../shared/components/pagination/pagination.component';
+import { StudentScopeComponent } from '../../../shared/components/student-scope/student-scope.component';
+import { WhiteboardViewContext, studentBoardContext } from '../../../core/services/whiteboard-view-context';
 import { Component, computed, inject, signal } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
@@ -34,7 +36,8 @@ type WhiteboardTab = 'live' | 'history';
 @Component({
   selector: 'app-student-whiteboards',
   standalone: true,
-  imports: [PaginationComponent,SidebarComponent],
+  providers: [{ provide: WhiteboardViewContext, useFactory: studentBoardContext }, StudentWhiteboardService],
+  imports: [PaginationComponent,SidebarComponent,StudentScopeComponent],
   styleUrls: ['./student-whiteboards.component.scss'],
   template: `
     <div class="layout">
@@ -47,6 +50,7 @@ type WhiteboardTab = 'live' | 'history';
       />
 
       <main class="main">
+        <app-student-scope (changed)="reloadScope()" />
         <header class="page-header">
           <div>
             <h1 class="page-title">Pizarra interactiva</h1>
@@ -281,6 +285,14 @@ export class StudentWhiteboardsComponent {
     if (tab === 'history' && !this.historyLoaded) {
       this.loadHistory();
     }
+  }
+
+  /** Otra sección: vuelve a la primera página y olvida el historial ya cargado. */
+  reloadScope(): void {
+    this.livePage.set(0);
+    this.historyPage.set(0);
+    this.historyLoaded = false;
+    this.reloadCurrent();
   }
 
   /** Recarga la pestaña activa (botón Actualizar). */
