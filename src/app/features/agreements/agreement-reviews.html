@@ -12,7 +12,9 @@
           <label>Alumno
             <select name="membership" required [(ngModel)]="membership" (ngModelChange)="changeScope()">
               <option [ngValue]="null">{{ members().length ? 'Selecciona un alumno' : 'Sin casos registrados' }}</option>
-              @for (member of members(); track member.id) { <option [ngValue]="member.id">{{ member.name }} · {{ results[member.caseStatus] }}</option> }
+              @for (member of members(); track member.id) {
+                <option [ngValue]="member.id">{{ member.name }} · {{ results[member.caseStatus] }} · Miembro #{{ member.id }}</option>
+              }
             </select>
           </label>
           @if (nextMember(); as cursor) { <button type="button" (click)="loadMembers(cursor)">Más alumnos</button> }
