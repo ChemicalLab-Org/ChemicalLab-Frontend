@@ -220,26 +220,6 @@
   }
 }
 
-.class-context {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-3) var(--space-6);
-  margin-bottom: var(--space-6);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-neutral-200);
-}
-.context-field {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  font-size: var(--text-sm);
-  color: var(--color-neutral-600);
-  strong { color: var(--color-neutral-900); font-size: var(--text-base); overflow-wrap: anywhere; }
-  select { width: 100%; max-width: min(28rem, 82vw); }
-}
-.context-message { flex-basis: 100%; margin: 0; }
-.context-message button { margin-left: var(--space-2); }
 .course-module { min-width: 0; }
 
 @media (max-width: 700px) {
