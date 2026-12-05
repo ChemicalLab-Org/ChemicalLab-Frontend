@@ -104,6 +104,20 @@ describe('InstitutionalStudentEvaluationsAdapter', () => {
     http.verify();
   });
 
+  it('records the attempt incidents on the institutional attempt for the teacher traceability', () => {
+    const { adapter, http } = setup();
+    listWith(http, adapter, [{ attemptId: 40, evaluationId: 3, revisionId: 8, deliveryId: 5, title: 'Óxidos',
+      status: 'IN_PROGRESS', attemptNumber: 1, student: null, gradeClosed: false }]);
+    let summary: unknown = null;
+    adapter.event(40, { eventType: 'TOOL_OPENED', tool: 'PERIODIC_TABLE', source: 'BUTTON' }).subscribe(value => summary = value);
+    const event = http.expectOne(`${execution}/own-attempts/40/events`);
+    expect(event.request.method).toBe('POST');
+    expect(event.request.body).toEqual({ eventType: 'TOOL_OPENED', tool: 'PERIODIC_TABLE', source: 'BUTTON' });
+    event.flush({ attemptId: 40, recorded: true, totalEvents: 2, tabExitCount: 0 });
+    expect(summary).toEqual(expect.objectContaining({ recorded: true }));
+    http.verify();
+  });
+
   it('keeps the group review locked while the correction is not published', () => {
     const { adapter, http } = setup();
     let results: unknown[] = [];

@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
 import { EMPTY, Observable, catchError, expand, forkJoin, map, of, reduce, switchMap, throwError } from 'rxjs';
 import {
   AttemptRow, ClassChoice, DeliveryRow, InstitutionalCatalogApi, Page,
@@ -89,6 +90,7 @@ const LOCKED_MESSAGE = 'Tu evaluación fue enviada correctamente. La revisión e
 @Injectable({ providedIn: 'root' })
 export class InstitutionalStudentEvaluationsAdapter {
   private readonly api = inject(InstitutionalCatalogApi);
+  private readonly http = inject(HttpClient);
   private readonly scope = inject(StudentScopeService);
   /** Instantánea de las entregas de la sección consultada por última vez (identificada por colegio y sección). */
   private snapshotKey = '';
@@ -153,9 +155,10 @@ export class InstitutionalStudentEvaluationsAdapter {
         switchMap(receipt => this.read(scope, delivery, attemptId, receipt))))));
   }
 
-  /** La trazabilidad del intento institucional aún no tiene registro en el servidor: el envío se omite. */
-  event(_attemptId: number, _request: RegisterAttemptEventRequest): Observable<AttemptEventSummaryResponse> {
-    return throwError(() => ({ status: 404 }));
+  /** Incidencia del intento en curso (foco, intento de salida o herramienta) para la trazabilidad del docente. */
+  event(attemptId: number, request: RegisterAttemptEventRequest): Observable<AttemptEventSummaryResponse> {
+    return this.scope.run(scope => this.home(scope, attemptId).pipe(switchMap(delivery =>
+      this.http.post<AttemptEventSummaryResponse>(this.own(scope, delivery, attemptId) + '/events', request))));
   }
 
   results(): Observable<StudentResultSummaryResponse[]> {
