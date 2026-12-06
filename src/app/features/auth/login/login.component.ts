@@ -1,6 +1,6 @@
 import { AuthRetryService, authRetryKey } from '../../../core/services/auth-retry.service';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   FormBuilder,
@@ -13,6 +13,7 @@ import { catchError, EMPTY } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { ServerWakeService } from '../../../core/services/server-wake.service';
 import { AuthResponse } from '../../../shared/models';
+import { SERVER_UNAVAILABLE_MESSAGE, SERVER_UNAVAILABLE_TITLE, isServerUnavailable } from '../../../shared/utils/server-availability';
 
 @Component({
   selector: 'app-login',
@@ -86,7 +87,7 @@ import { AuthResponse } from '../../../shared/models';
             <div class="alert" role="alert">
               <span class="alert__icon" aria-hidden="true">!</span>
               <div>
-                <p class="alert__title">No pudimos iniciar sesión</p>
+                <p class="alert__title">{{ alertTitle() }}</p>
                 <p class="alert__msg">{{ msg }}</p>
               </div>
             </div>
@@ -211,10 +212,13 @@ export class LoginComponent implements OnInit {
   readonly showPassword = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  /** El fallo fue del servidor (500/502/503/504/sin respuesta), no de las credenciales. */
+  readonly serverUnavailable = signal<boolean>(false);
+  readonly alertTitle = computed(() => (this.serverUnavailable() ? SERVER_UNAVAILABLE_TITLE : 'No pudimos iniciar sesión'));
 
   ngOnInit(): void {
     this.form.get('usernameOrEmail')!.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.errorMessage.set(null));
+      .subscribe(() => this.clearError());
     if (this.authService.hasValidSession()) {
       void this.router.navigate(['/dashboard']);
       return;
@@ -241,7 +245,7 @@ export class LoginComponent implements OnInit {
       return;
     }
 
-    this.errorMessage.set(null);
+    this.clearError();
     this.isLoading.set(true);
 
     const { usernameOrEmail, password } = this.form.getRawValue() as {
@@ -269,9 +273,19 @@ export class LoginComponent implements OnInit {
       });
   }
 
+  private clearError(): void {
+    this.errorMessage.set(null);
+    this.serverUnavailable.set(false);
+  }
+
   private handleError(error: unknown): void {
+    if (isServerUnavailable(error)) {
+      this.serverUnavailable.set(true);
+      this.errorMessage.set(SERVER_UNAVAILABLE_MESSAGE);
+      return;
+    }
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 429 || error.error?.code === "AUTH_LIMITS_UNAVAILABLE") {
+      if (error.status === 429) {
         this.errorMessage.set(error.error.message);
         return;
       }
@@ -284,6 +298,6 @@ export class LoginComponent implements OnInit {
         return;
       }
     }
-    this.errorMessage.set('Error del servidor, intenta nuevamente');
+    this.errorMessage.set('No se pudo iniciar sesión. Intenta nuevamente.');
   }
 }
