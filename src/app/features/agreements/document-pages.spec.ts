@@ -48,6 +48,40 @@ describe('public documents and scoped institutional decisions', () => {
     expect(fixture.nativeElement.querySelectorAll('.document-card')).toHaveLength(0);
   });
 
+  const notice = (id: number, code: string) => ({ ...document(id, 'NOTICE'), code, title: code === 'aviso-de-privacidad' ? 'Aviso de privacidad' : 'Información y autorizaciones para familias' });
+
+  it('shows the privacy notice, not the family one, on /privacidad and links visibly to the family page', async () => {
+    data['kind'] = 'NOTICE'; data['code'] = 'aviso-de-privacidad';
+    fixture = TestBed.createComponent(AgreementDocumentsComponent); fixture.detectChanges();
+    http.expectOne('/api/agreements/public').flush([document(1, 'TERMS'), notice(5, 'informacion-y-autorizaciones-familiares'), notice(6, 'aviso-de-privacidad')]);
+    http.expectOne('/api/agreements/public/6').flush({ document: notice(6, 'aviso-de-privacidad'), body: '## Datos\n\nTexto del aviso.\n\n## Familias\n\nOtro apartado.' });
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Aviso de privacidad');
+    expect(fixture.nativeElement.querySelectorAll('.document-card')).toHaveLength(0);
+    const family = fixture.nativeElement.querySelector('a.document-related') as HTMLAnchorElement;
+    expect(family.getAttribute('href')).toBe('/familias');
+    expect(family.textContent).toContain('Información y autorizaciones para familias');
+    expect(fixture.nativeElement.querySelector('nav[aria-label="Índice del documento"]')).not.toBeNull();
+  });
+
+  it('keeps the family information on its own route with a link back to the privacy notice', async () => {
+    data['kind'] = 'NOTICE'; data['code'] = 'informacion-y-autorizaciones-familiares';
+    fixture = TestBed.createComponent(AgreementDocumentsComponent); fixture.detectChanges();
+    http.expectOne('/api/agreements/public').flush([notice(6, 'aviso-de-privacidad'), notice(5, 'informacion-y-autorizaciones-familiares')]);
+    http.expectOne('/api/agreements/public/5').flush({ document: notice(5, 'informacion-y-autorizaciones-familiares'), body: 'Información para familias.' });
+    await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('h1').textContent).toContain('Información y autorizaciones para familias');
+    expect((fixture.nativeElement.querySelector('a.document-related') as HTMLAnchorElement).getAttribute('href')).toBe('/privacidad');
+  });
+
+  it('does not show the family text on /privacidad when only the family notice is published, nor the reverse', async () => {
+    data['kind'] = 'NOTICE'; data['code'] = 'aviso-de-privacidad';
+    fixture = TestBed.createComponent(AgreementDocumentsComponent); fixture.detectChanges();
+    http.expectOne('/api/agreements/public').flush([notice(5, 'informacion-y-autorizaciones-familiares')]); await fixture.whenStable();
+    expect(fixture.nativeElement.textContent).toContain('Este documento aún no está publicado');
+    http.expectNone('/api/agreements/public/5');
+  });
+
   it('does not invent legal text when the selected document is not published', async () => {
     data['kind'] = 'TERMS';
     fixture = TestBed.createComponent(AgreementDocumentsComponent); fixture.detectChanges();

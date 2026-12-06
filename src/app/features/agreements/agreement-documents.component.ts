@@ -3,6 +3,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Observable, catchError, map, of, startWith, switchMap } from 'rxjs';
 import { AgreementDocument, AgreementsService, AgreementText } from '../../core/services/agreements.service';
+import { FAMILY_NOTICE_CODE, PRIVACY_NOTICE_CODE } from './agreement-codes';
 import { AgreementReadingComponent } from './agreement-reading.component';
 import { AuthService } from '../../core/services/auth.service';
 
@@ -32,6 +33,12 @@ const loading: ReadingState = { loading: true };
           <h1>{{ state().text?.document?.title ?? heading }}</h1>
           @if (!state().text) { <p>Consulta las condiciones de uso y conoce cómo se trata tu información en ChemicalLab.</p> }
         </header>
+        @if (related; as other) {
+          <a class="document-related" [routerLink]="other.link">
+            <span><strong>{{ other.title }}</strong><small>{{ other.hint }}</small></span>
+            <span aria-hidden="true">→</span>
+          </a>
+        }
         @if (state().loading) { <p class="document-notice" role="status">Cargando documento…</p> }
         @if (state().error; as error) { <p class="document-notice" role="alert">{{ error }}</p> }
         @if (state().text; as text) {
@@ -67,13 +74,21 @@ export class AgreementDocumentsComponent {
   private readonly agreements = inject(AgreementsService);
   protected readonly publicDocument = this.route.snapshot.data['private'] !== true;
   protected readonly kind = this.route.snapshot.data['kind'] as 'TERMS' | 'NOTICE' | undefined;
-  protected readonly heading = this.kind === 'NOTICE' ? 'Aviso de privacidad' : this.kind === 'TERMS' ? 'Términos de uso' : 'Términos y privacidad';
+  /** En `/privacidad` y `/familias` cada ruta muestra un solo aviso, identificado por el código de su serie. */
+  private readonly code = this.route.snapshot.data['code'] as string | undefined;
+  protected readonly heading = this.code === FAMILY_NOTICE_CODE ? 'Información y autorizaciones para familias'
+    : this.kind === 'NOTICE' ? 'Aviso de privacidad' : this.kind === 'TERMS' ? 'Términos de uso' : 'Términos y privacidad';
+  protected readonly related = this.code === PRIVACY_NOTICE_CODE
+    ? { link: '/familias', title: 'Información y autorizaciones para familias', hint: 'Qué información reciben las familias y qué autorizaciones se les piden.' }
+    : this.code === FAMILY_NOTICE_CODE
+      ? { link: '/privacidad', title: 'Aviso de privacidad de ChemicalLab', hint: 'Cómo se usan y protegen los datos de toda la comunidad.' }
+      : null;
   protected readonly state = toSignal(this.route.paramMap.pipe(switchMap((params) => {
     const id = params.get('id');
     let request: Observable<ReadingState>;
     if (id !== null) request = this.agreements.text(Number(id), this.publicDocument).pipe(map(text => ({ text })));
     else request = this.agreements.documents().pipe(switchMap(documents => {
-      const filtered = this.kind ? documents.filter(document => document.kind === this.kind) : documents;
+      const filtered = this.select(documents);
       return this.kind && filtered.length === 1
         ? this.agreements.text(filtered[0].id, true).pipe(map(text => ({ text })))
         : of<ReadingState>({ documents: filtered });
@@ -83,4 +98,16 @@ export class AgreementDocumentsComponent {
       catchError(() => of<ReadingState>({ error: 'No pudimos abrir el documento. Intenta acceder de nuevo en unos momentos.' })),
     );
   })), { initialValue: loading });
+
+  /**
+   * Con código de serie: el aviso exacto; si el catálogo no lo trae, en `/privacidad` los avisos que no sean el
+   * familiar. Sin código, todos los de ese tipo.
+   */
+  private select(documents: AgreementDocument[]): AgreementDocument[] {
+    const ofKind = this.kind ? documents.filter(document => document.kind === this.kind) : documents;
+    if (!this.code) return ofKind;
+    const exact = ofKind.filter(document => document.code === this.code);
+    if (exact.length || this.code === FAMILY_NOTICE_CODE) return exact;
+    return ofKind.filter(document => document.code !== FAMILY_NOTICE_CODE);
+  }
 }
