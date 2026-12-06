@@ -1,95 +1,266 @@
 <div class="subscription">
-  @if (issue()) { <p role="alert" class="notice">{{ issue() }}</p> }
-  @if (!institutionId() && !options() && !issue()) { <p role="status">Consultando instituciones…</p> }
+  @if (issue()) { <p role="alert" class="alert alert-danger">{{ issue() }}</p> }
+  @if (!institutionId() && !options() && !issue()) { <p role="status" class="loading-note">Consultando instituciones…</p> }
   @if (options(); as data) {
     @if (!data.enabled) {
-      <p>La gestión de suscripciones está deshabilitada en esta instalación.</p>
-    } @else {
-
-      @if (data.schools.length > 1 || data.nextAfter) {
-        <label>Institución
-          <select [ngModel]="school" [disabled]="writing()" (ngModelChange)="select($event)">
-            <option [ngValue]="null">Selecciona una institución</option>
-            @for (item of data.schools; track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
-          </select>
-        </label>
+      <p class="alert alert-info">La gestión de suscripciones está deshabilitada en esta instalación.</p>
+    } @else if (data.schools.length > 1 || data.nextAfter) {
+      <div class="picker">
+        <label class="form-label" for="subscription-school">Institución</label>
+        <select id="subscription-school" class="select" [ngModel]="school" [disabled]="writing()" (ngModelChange)="select($event)">
+          <option [ngValue]="null">Selecciona una institución</option>
+          @for (item of data.schools; track item.id) { <option [ngValue]="item.id">{{ item.name }}</option> }
+        </select>
         @if (data.nextAfter; as cursor) {
-          <button type="button" (click)="loadSchools(cursor)">Más instituciones</button>
-        }
-      } @else if (!data.schools.length) {
-        <p>Tu cuenta no tiene suscripciones institucionales disponibles.</p>
-      }
-    }
-  }
-  @if (loading()) { <p role="status">Consultando suscripción…</p> }
-  @if (overview(); as data) {
-    <section>
-      <h2>{{ data.plan.name }}</h2>
-      <strong class="price">S/ {{ data.plan.monthlyAmount | number:'1.0-2' }} al mes</strong>
-      <dl>
-        <dt>Estado comercial</dt><dd>{{ data.courtesyUntil && data.status === 'EXPIRED' ? 'Cortesía vigente' : (labels[data.status] || data.status) }}</dd>
-        @if (data.status === 'TRIAL') { <dt>Fin de la prueba</dt><dd>{{ data.trialEnd | date:'dd/MM/yyyy':'-0500' }}</dd> }
-        @if (data.paidUntil) { <dt>Pagado hasta</dt><dd>{{ data.paidUntil | date:'dd/MM/yyyy':'-0500' }}</dd> }
-        @if (data.courtesyUntil) { <dt>Cortesía hasta</dt><dd>{{ data.courtesyUntil | date:'dd/MM/yyyy':'-0500' }}</dd> }
-        @if (data.nextCharge) { <dt>Próximo cobro</dt><dd>{{ data.nextCharge | date:'dd/MM/yyyy':'-0500' }}</dd> }
-        @if (data.status === 'EXPIRED' && !data.paidUntil && !data.courtesyUntil && data.trialEnd) {
-          <dt>Fin de la prueba inicial</dt><dd>{{ data.trialEnd | date:'dd/MM/yyyy':'-0500' }}</dd>
-        }
-        <dt>Estado administrativo</dt><dd>{{ data.administrativeActive ? 'Habilitado' : data.administrativeStatus === 'SUSPENDED' ? 'Suspendido' : 'Pendiente de habilitación' }}</dd>
-      </dl>
-      @if (data.mode === 'DISABLED' || data.paymentsEnabled === false) { <p>Los cobros están deshabilitados en este entorno.</p> }
-      @else { <p class="notice"><strong>Modo de pruebas.</strong> Usa únicamente medios de pago de prueba.</p> }
-      @if (!data.administrativeActive) {
-        <p>Consulta con el administrador general la habilitación del colegio.</p>
-      } @else if (data.status === 'EXPIRED' && !data.courtesyUntil && !data.canContract) {
-        <p>Contacta con soporte para revisar la renovación.</p>
-      }
-      <div class="actions">
-        <button type="button" [disabled]="loading() || writing()" (click)="reload()">Actualizar estado</button>
-        @if (checkoutAddress(data); as checkout) {
-          <a [href]="checkout" referrerpolicy="no-referrer">Abrir checkout de prueba</a>
-        } @else if (data.canContract && data.status !== 'VERIFYING') {
-          <button type="button" [disabled]="writing()" (click)="confirmation = 'checkout'">Contratar</button>
-        }
-        @if (data.canCancel) {
-          <button type="button" [disabled]="writing()" (click)="confirmation = 'cancel'">Cancelar renovación</button>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="loadSchools(cursor)">Más instituciones</button>
         }
       </div>
+    } @else if (!data.schools.length) {
+      <p class="alert alert-info">Tu cuenta no tiene suscripciones institucionales disponibles.</p>
+    }
+  }
 
-      @if (confirmation) {
-        <div class="notice" role="group" aria-label="Confirmación">
-          @if (confirmation === 'checkout') {
-            <p>Vas a preparar un checkout recurrente de prueba por
-              S/ {{ data.plan.monthlyAmount | number:'1.0-2' }} al mes.
-              La autorización se completa en el checkout.</p>
-          } @else {
-            <p>Vas a solicitar el fin de la renovación. El período ya pagado conserva su vigencia.</p>
+  @if (loading() && !billing()) { <p role="status" class="loading-note">Consultando suscripción…</p> }
+
+  @if (billing(); as data) {
+    <!-- a) Encabezado -->
+    <header class="hero">
+      <div>
+        <p class="hero__eyebrow">Suscripción institucional</p>
+        <h2 class="hero__title">{{ data.name }}</h2>
+      </div>
+      <span class="badge" [class]="'badge ' + stateBadges[data.state]" data-testid="state-badge">{{ stateLabels[data.state] }}</span>
+    </header>
+
+    @if (testMode()) {
+      <p class="ribbon" role="note"><span class="material-icons" aria-hidden="true">science</span>
+        <span><strong>Modo de pruebas:</strong> usa solo medios de pago de prueba.</span></p>
+    }
+
+    <!-- h) Avisos -->
+    <div class="notices" aria-live="polite">
+      @if (verifying()) {
+        <p class="alert alert-info" role="status"><span class="spinner" aria-hidden="true"></span> Verificando tu autorización…</p>
+      }
+      @if (paymentsOff()) {
+        <p class="alert alert-info">Los cobros están deshabilitados en este entorno. Puedes consultar tu plan y tus facturas.</p>
+      }
+      @if (!data.administrativeActive) {
+        <p class="alert alert-warning">{{ data.administrativeStatus === 'SUSPENDED' ? 'El colegio está suspendido.' : 'El colegio está pendiente de habilitación.' }}
+          Consulta con el administrador general de ChemicalLab.</p>
+      }
+      @if (trialEnding() && trial(); as t) {
+        <div class="alert alert-warning">
+          <p>Tu prueba termina en {{ t.days }} {{ t.days === 1 ? 'día' : 'días' }} ({{ data.trialEnd | date:'dd/MM/yyyy':lima }}).
+            Prepara el pago para continuar sin interrupción.</p>
+          @if (data.canPrepare && !data.checkoutUrl) {
+            <button type="button" class="btn btn-primary btn-sm" [disabled]="writing()" (click)="ask('prepare')">Preparar pago</button>
           }
-          <div class="actions">
-            <button type="button" (click)="submit()">Confirmar</button>
-            <button type="button" (click)="confirmation = null">Volver</button>
-          </div>
         </div>
       }
-      @if (message()) { <p role="status">{{ message() }}</p> }
+      @if (data.state === 'PAYMENT_FAILED') {
+        <div class="alert alert-danger">
+          <p><strong>No pudimos cobrar la cuota.</strong>
+            {{ rejectionLabels[data.lastRejection ?? 'OTHER'] || rejectionLabels['OTHER'] }}. Mercado Pago reintentará el cobro;
+            también puedes cambiar el método de pago.</p>
+          @if (data.canChangeMethod) {
+            <button type="button" class="btn btn-danger btn-sm" [disabled]="writing()" (click)="ask('method')">Cambiar método de pago</button>
+          }
+        </div>
+      }
+      @if (data.state === 'EXPIRED') {
+        <p class="alert alert-danger"><strong>La suscripción está vencida.</strong>
+          {{ data.canPrepare ? 'Contrata el plan para recuperar el acceso de tu colegio.' : 'Contacta con ChemicalLab para revisar la renovación.' }}</p>
+      }
+      @if (message()) { <p class="alert alert-success" role="status">{{ message() }}</p> }
+    </div>
+
+    <div class="grid">
+      <!-- b) Plan -->
+      <section class="card" aria-labelledby="plan-title">
+        <div class="card-header"><h3 class="card-title" id="plan-title">Plan</h3>
+          <span class="material-icons card-icon" aria-hidden="true">workspace_premium</span></div>
+        <p class="plan-name">{{ data.plan.name }}</p>
+        <p class="price">S/ {{ data.plan.monthlyAmount | number:'1.2-2' }} <span>al mes</span></p>
+        <ul class="includes">
+          <li><span class="material-icons" aria-hidden="true">group</span> Hasta {{ data.plan.activeUsers }} usuarios activos</li>
+          <li><span class="material-icons" aria-hidden="true">cloud</span> {{ data.plan.storageBytes / 1e9 | number:'1.0-1' }} GB de almacenamiento</li>
+          <li><span class="material-icons" aria-hidden="true">science</span> Todas las funciones académicas</li>
+        </ul>
+        @if (trial(); as t) {
+          <div class="trial">
+            <p><strong>Prueba gratuita:</strong> {{ t.days }} {{ t.days === 1 ? 'día restante' : 'días restantes' }}
+              · termina el {{ data.trialEnd | date:'dd/MM/yyyy':lima }}</p>
+            <div class="bar" role="progressbar" aria-label="Avance de la prueba" aria-valuemin="0" aria-valuemax="100"
+              [attr.aria-valuenow]="t.progress"><span [style.width.%]="t.progress"></span></div>
+          </div>
+        } @else if (data.courtesyUntil) {
+          <p class="muted">Cortesía de ChemicalLab vigente hasta el {{ data.courtesyUntil | date:'dd/MM/yyyy':lima }}.</p>
+        }
+      </section>
+
+      <!-- c) Pago -->
+      <section class="card" aria-labelledby="payment-title">
+        <div class="card-header"><h3 class="card-title" id="payment-title">Pago</h3>
+          <span class="material-icons card-icon" aria-hidden="true">event_repeat</span></div>
+        @switch (data.state) {
+          @case ('PAYMENT_PREPARED') {
+            <p class="status-line"><span class="material-icons ok" aria-hidden="true">check_circle</span>
+              Pago preparado: se cobrará el {{ (data.firstChargeAt ?? data.nextCharge) | date:'dd/MM/yyyy':lima }}.</p>
+            <p class="muted">Ese día se cobrará S/ {{ data.plan.monthlyAmount | number:'1.2-2' }} y luego cada mes. Hasta entonces no se cobra nada.</p>
+          }
+          @case ('CANCELLATION_REQUESTED') {
+            <p class="status-line">La renovación está cancelada.</p>
+            @if (data.paidUntil) { <p class="muted">Conservas el acceso pagado hasta el {{ data.paidUntil | date:'dd/MM/yyyy':lima }}. No se harán más cobros.</p> }
+            @else { <p class="muted">No se harán más cobros.</p> }
+          }
+          @default {
+            @if (data.nextCharge && data.state !== 'TRIAL') {
+              <p class="label">Próximo cobro</p>
+              <p class="amount">{{ data.nextCharge | date:'dd/MM/yyyy':lima }} · S/ {{ (data.nextAmount ?? data.plan.monthlyAmount) | number:'1.2-2' }}</p>
+              @if (data.paidUntil) { <p class="muted">Período pagado hasta el {{ data.paidUntil | date:'dd/MM/yyyy':lima }}.</p> }
+            } @else if (data.state === 'TRIAL' && data.trialEnd) {
+              <p>No se cobrará nada hasta el <strong>{{ data.trialEnd | date:'dd/MM/yyyy':lima }}</strong>; ese día se cobrará
+                S/ {{ data.plan.monthlyAmount | number:'1.2-2' }} y luego cada mes.</p>
+            } @else if (data.state === 'EXPIRED') {
+              <p>Al autorizar se cobrará S/ {{ data.plan.monthlyAmount | number:'1.2-2' }} de inmediato y luego cada mes.</p>
+            } @else if (data.paidUntil) {
+              <p class="muted">Período pagado hasta el {{ data.paidUntil | date:'dd/MM/yyyy':lima }}.</p>
+            }
+          }
+        }
+        @if (checkoutAddress(data, data.checkoutUrl); as checkout) {
+          <p class="muted">Falta completar la autorización en Mercado Pago.</p>
+          <a class="btn btn-primary" [href]="checkout" referrerpolicy="no-referrer" (click)="rememberCheckout()">Continuar en Mercado Pago</a>
+        } @else if (data.canPrepare && data.detail !== 'VERIFYING') {
+          <button type="button" class="btn btn-primary" [disabled]="writing()" (click)="ask('prepare')">
+            {{ data.state === 'TRIAL' ? 'Preparar pago' : 'Contratar plan' }}</button>
+        }
+      </section>
+
+      <!-- d) Método de pago -->
+      <section class="card" aria-labelledby="method-title">
+        <div class="card-header"><h3 class="card-title" id="method-title">Método de pago</h3>
+          <span class="material-icons card-icon" aria-hidden="true">credit_card</span></div>
+        @if (data.paymentMethod; as method) {
+          <p class="method"><span class="material-icons" aria-hidden="true">credit_card</span>
+            <span data-testid="payment-method">{{ methodLabel(method.brand, method.lastFour) }}</span></p>
+        } @else if (data.authorization === 'authorized') {
+          <p class="method"><span class="material-icons ok" aria-hidden="true">verified_user</span> Autorizado en Mercado Pago</p>
+          <p class="muted">Verás la tarjeta después del primer cobro.</p>
+        } @else {
+          <p class="muted">Aún no hay un método de pago autorizado.</p>
+        }
+        @if (data.methodChange; as change) {
+          <div class="change">
+            <p><strong>Cambio de método en curso.</strong> El método actual sigue vigente hasta que autorices el nuevo;
+              el próximo cobro ({{ change.firstChargeAt | date:'dd/MM/yyyy':lima }}) se hará con el nuevo.</p>
+            @if (checkoutAddress(data, change.checkoutUrl); as checkout) {
+              <a class="btn btn-primary btn-sm" [href]="checkout" referrerpolicy="no-referrer" (click)="rememberCheckout()">Continuar en Mercado Pago</a>
+            } @else if (!change.cancelRequested) { <p class="muted">Esperando la confirmación de Mercado Pago…</p> }
+            @if (!change.cancelRequested) {
+              <button type="button" class="btn btn-ghost btn-sm" [disabled]="writing()" (click)="ask('discard-method')">Descartar cambio</button>
+            }
+          </div>
+        } @else if (data.canChangeMethod) {
+          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="ask('method')">Cambiar método de pago</button>
+        }
+      </section>
+
+      <!-- e) Uso del plan -->
+      <section class="card" aria-labelledby="usage-title">
+        <div class="card-header"><h3 class="card-title" id="usage-title">Uso del plan</h3>
+          <span class="material-icons card-icon" aria-hidden="true">insights</span></div>
+        <p class="usage-label"><span>Usuarios activos</span><strong>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</strong></p>
+        <div class="bar" role="progressbar" aria-label="Usuarios activos" aria-valuemin="0" [attr.aria-valuemax]="data.plan.activeUsers"
+          [attr.aria-valuenow]="data.activeUsers"><span [style.width.%]="data.activeUsers / data.plan.activeUsers * 100"></span></div>
+        <p class="usage-label"><span>Almacenamiento</span>
+          <strong>{{ data.usedBytes / 1e6 | number:'1.0-1' }} MB de {{ data.plan.storageBytes / 1e9 | number:'1.0-1' }} GB</strong></p>
+        <div class="bar" role="progressbar" aria-label="Almacenamiento usado" aria-valuemin="0" aria-valuemax="100"
+          [attr.aria-valuenow]="(data.usedBytes / data.plan.storageBytes * 100) | number:'1.0-0'">
+          <span [style.width.%]="data.usedBytes / data.plan.storageBytes * 100"></span></div>
+      </section>
+    </div>
+
+    <!-- f) Facturas y pagos -->
+    <section class="card invoices" aria-labelledby="invoices-title">
+      <div class="card-header"><h3 class="card-title" id="invoices-title">Facturas y pagos</h3></div>
+      @if (invoices().length) {
+        <div class="table-container">
+          <table class="table">
+            <caption class="sr-only">Historial de cobros de la suscripción</caption>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Período</th><th scope="col">Monto</th>
+              <th scope="col">Estado</th><th scope="col">Referencia</th></tr></thead>
+            <tbody>
+              @for (row of invoices(); track row.id) {
+                <tr>
+                  <td data-label="Fecha">{{ (row.paidAt ?? row.date) | date:'dd/MM/yyyy':lima }}</td>
+                  <td data-label="Período">{{ row.periodStart | date:'dd/MM/yyyy':lima }} – {{ row.periodEnd | date:'dd/MM/yyyy':lima }}</td>
+                  <td data-label="Monto">{{ row.currency === 'PEN' ? 'S/' : row.currency }} {{ row.amount | number:'1.2-2' }}</td>
+                  <td data-label="Estado"><span class="badge" [class]="'badge ' + invoiceBadges[row.status]">{{ invoiceLabels[row.status] }}</span>
+                    @if (row.rejectionCategory) { <span class="reason">{{ rejectionLabels[row.rejectionCategory] || rejectionLabels['OTHER'] }}</span> }
+                    @if (row.brand) { <span class="reason">{{ methodLabel(row.brand, row.lastFour) }}</span> }</td>
+                  <td data-label="Referencia" class="mono">{{ row.reference }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        @if (nextInvoices(); as cursor) {
+          <button type="button" class="btn btn-secondary btn-sm more" (click)="loadInvoices(cursor)">Cargar anteriores</button>
+        }
+      } @else if (invoicesLoaded()) {
+        <div class="empty">
+          <span class="material-icons" aria-hidden="true">receipt_long</span>
+          <p><strong>Aún no hay facturas.</strong></p>
+          <p class="muted">Los cobros aparecerán aquí después del primer pago.</p>
+        </div>
+      }
     </section>
 
-    <section>
-      <h2>Uso del plan</h2>
-      <dl><dt>Usuarios activos</dt><dd>{{ data.activeUsers }} de {{ data.plan.activeUsers }}</dd>
-        <dt>Almacenamiento</dt><dd>{{ data.usedBytes / 1000000 | number:'1.0-2' }} de {{ data.plan.storageBytes / 1000000 | number:'1.0-2' }} MB</dd></dl>
-    </section>
-    @if (operations().length) {
-      <section><h2>Historial de operaciones</h2>
-        <ul>
-          @for (operation of operations(); track operation.id) {
-            <li>{{ operation.recordedAt | date:'dd/MM/yyyy HH:mm':'-0500' }} · {{ labels[operation.event] || operation.event }}
-              @if (operation.outcome) { · {{ labels[operation.outcome] || operation.outcome }} }
-            </li>
+    <!-- g) Acciones -->
+    <div class="actions">
+      <button type="button" class="btn btn-secondary" [disabled]="loading() || writing()" (click)="reload()">
+        <span class="material-icons" aria-hidden="true">refresh</span> Actualizar estado</button>
+      @if (data.canCancel) {
+        <button type="button" class="btn btn-ghost danger" [disabled]="writing()" (click)="ask('cancel')">Cancelar renovación</button>
+      }
+    </div>
+
+    @if (confirmation(); as action) {
+      <app-platform-dialog [title]="confirmationTitle(action)" [saving]="writing()" (closed)="confirmation.set(null)">
+        @switch (action) {
+          @case ('prepare') {
+            @if (data.state === 'TRIAL' && data.trialEnd) {
+              <p>Autorizarás en Mercado Pago el cobro mensual de <strong>S/ {{ data.plan.monthlyAmount | number:'1.2-2' }}</strong>.</p>
+              <p>No se cobrará nada hasta el <strong>{{ data.trialEnd | date:'dd/MM/yyyy':lima }}</strong>; ese día se cobrará
+                S/ {{ data.plan.monthlyAmount | number:'1.2-2' }} y luego cada mes. Puedes cancelar antes sin costo.</p>
+            } @else {
+              <p>Autorizarás en Mercado Pago el cobro mensual de <strong>S/ {{ data.plan.monthlyAmount | number:'1.2-2' }}</strong>,
+                con el primer cobro de inmediato.</p>
+            }
+            <p class="muted">Ingresarás tu tarjeta solo en Mercado Pago; ChemicalLab no recibe sus datos.</p>
           }
-        </ul>
-        @if (moreOperations()) { <button type="button" (click)="nextOperations()">Operaciones anteriores</button> }
-      </section>
+          @case ('method') {
+            <p>Autorizarás un nuevo método de pago en Mercado Pago. El actual sigue vigente hasta que el nuevo quede autorizado,
+              y entonces se da de baja: el próximo cobro ({{ data.nextCharge | date:'dd/MM/yyyy':lima }}) se hará una sola vez, con el nuevo.</p>
+            <p class="muted">Ingresarás la tarjeta solo en Mercado Pago; ChemicalLab no recibe sus datos.</p>
+          }
+          @case ('cancel') {
+            <p>La suscripción no se renovará y no habrá más cobros.</p>
+            <p>Conservas todo lo ya pagado: el acceso sigue vigente hasta el fin del período pagado@if (data.paidUntil) { (<strong>{{ data.paidUntil | date:'dd/MM/yyyy':lima }}</strong>)}.</p>
+          }
+          @case ('discard-method') {
+            <p>Se cancelará la autorización nueva pendiente. Tu método de pago actual sigue vigente.</p>
+          }
+        }
+        <div class="modal__actions dialog-actions">
+          <button type="button" class="btn btn-secondary" [disabled]="writing()" (click)="confirmation.set(null)">Volver</button>
+          <button type="button" class="btn" [class.btn-danger]="action === 'cancel'" [class.btn-primary]="action !== 'cancel'"
+            [disabled]="writing()" (click)="confirm()">
+            {{ action === 'prepare' || action === 'method' ? 'Continuar a Mercado Pago' : action === 'cancel' ? 'Cancelar renovación' : 'Descartar cambio' }}</button>
+        </div>
+      </app-platform-dialog>
     }
   }
 </div>
