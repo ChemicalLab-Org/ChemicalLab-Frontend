@@ -49,10 +49,13 @@
     <h2 id="access-document-title">{{ reading()?.title }}</h2>
     <button class="document-close" type="button" (click)="close()" aria-label="Cerrar documento">✕</button>
   </div>
-  <div class="document-body">
+  <div class="document-body" tabindex="0" role="region" aria-label="Texto del documento">
     @if (text(); as loaded) { <app-agreement-reading [text]="loaded" /> }
     @else if (readingError()) { <p role="alert">{{ readingError() }}</p> }
     @else { <p role="status">Cargando documento…</p> }
   </div>
-  <footer><button type="button" class="document-return" (click)="close()">Volver al formulario</button></footer>
+  <footer>
+    <span class="document-hint">Leer el documento completo es recomendable, pero no es obligatorio para continuar.</span>
+    <button type="button" class="document-return" (click)="close()">Volver al formulario</button>
+  </footer>
 </dialog>

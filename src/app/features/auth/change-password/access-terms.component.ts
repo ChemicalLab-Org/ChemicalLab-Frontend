@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Observable, concatMap, defer, finalize, from, of, switchMap, tap, throwError, toArray } from 'rxjs';
 import { AgreementDocument, AgreementItem, AgreementOverview, AgreementsService, AgreementText } from '../../../core/services/agreements.service';
 import { AuthService } from '../../../core/services/auth.service';
+import { FAMILY_NOTICE_CODE, PRIVACY_NOTICE_CODE } from '../../agreements/agreement-codes';
 import { AgreementReadingComponent } from '../../agreements/agreement-reading.component';
 
 @Component({
@@ -58,7 +59,10 @@ export class AccessTermsComponent {
   }
 
   notice(): AgreementDocument | undefined {
-    return this.state()?.items.find(item => item.document.kind === 'NOTICE' && item.document.institutionId === null)?.document;
+    const notices = this.state()?.items.filter(item => item.document.kind === 'NOTICE' && item.document.institutionId === null) ?? [];
+    // El aviso de privacidad, no el familiar: ambos son de tipo NOTICE.
+    return (notices.find(item => item.document.code === PRIVACY_NOTICE_CODE)
+      ?? notices.find(item => item.document.code !== FAMILY_NOTICE_CODE))?.document;
   }
 
   load(): void {

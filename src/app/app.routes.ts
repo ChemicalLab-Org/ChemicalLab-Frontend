@@ -58,7 +58,13 @@ export const routes: Routes = [
   { path: 'acuerdos', title: 'Acuerdos de uso', loadComponent: agreementDocuments },
   { path: 'acuerdos/:id', title: 'Acuerdo de uso', loadComponent: agreementDocuments },
   { path: 'terminos', title: 'Términos de uso', loadComponent: agreementDocuments, data: { kind: 'TERMS' } },
-  { path: 'privacidad', title: 'Privacidad', loadComponent: agreementDocuments, data: { kind: 'NOTICE' } },
+  { path: 'privacidad', title: 'Privacidad', loadComponent: agreementDocuments, data: { kind: 'NOTICE', code: 'aviso-de-privacidad' } },
+  {
+    path: 'familias',
+    title: 'Información y autorizaciones para familias',
+    loadComponent: agreementDocuments,
+    data: { kind: 'NOTICE', code: 'informacion-y-autorizaciones-familiares' },
+  },
   {
     path: 'mi-cuenta/acuerdos',
     redirectTo: 'auth/completar-acceso',
