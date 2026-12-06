@@ -178,6 +178,24 @@ describe('initial access with personal terms', () => {
     http.expectNone('/api/agreements/account/versions/1/decisions');
   });
 
+  it('accepts with the single checkbox without opening or finishing any document, and links the privacy notice rather than the family one', async () => {
+    const family = { document: { ...document(5, 'NOTICE'), code: 'informacion-y-autorizaciones-familiares', title: 'Información familiar' }, subjectId: 1, decisionAuthority: 'SELF' as const, currentAction: null };
+    const privacy = { document: { ...document(6, 'NOTICE'), code: 'aviso-de-privacidad', title: 'Aviso de privacidad' }, subjectId: 1, decisionAuthority: 'SELF' as const, currentAction: null };
+    const overview = state(); overview.items = [overview.items[0], family, privacy];
+    await start(true, overview); password();
+    const dialog = fixture.nativeElement.querySelector('dialog') as HTMLDialogElement;
+    dialog.showModal = vi.fn(); dialog.close = vi.fn();
+    const noticeLink = [...fixture.nativeElement.querySelectorAll('button')].find((node: any) => node.textContent.trim() === 'aviso de privacidad') as HTMLButtonElement;
+    noticeLink.click();
+    http.expectOne('/api/agreements/account/versions/6').flush({ document: privacy.document, body: '## Uno\n\nTexto.\n\n## Dos\n\nTexto.' }); fixture.detectChanges();
+    expect(dialog.querySelector('[role=progressbar]')).not.toBeNull();
+    expect(dialog.querySelector('nav[aria-label="Índice del documento"]')).not.toBeNull();
+    expect(dialog.querySelector('.document-body')!.getAttribute('tabindex')).toBe('0');
+    expect(fixture.componentInstance.accessTerms()!.canContinue()).toBe(false);
+    check();
+    expect(fixture.componentInstance.accessTerms()!.canContinue()).toBe(true);
+  });
+
   it('keeps the current session and permits correction after an invalid current password', async () => {
     await start(); password(); check(); fixture.componentInstance.onSubmit();
     http.expectOne('/api/auth/change-temporary-password').flush({ code: 'CURRENT_PASSWORD_INVALID' }, { status: 400, statusText: 'Bad Request' }); fixture.detectChanges();
