@@ -23,6 +23,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY, finalize, of, switchMap, throwError } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
 import { AgreementOverview } from '../../../core/services/agreements.service';
+import { SERVER_UNAVAILABLE_MESSAGE, SERVER_UNAVAILABLE_TITLE, isServerUnavailable } from '../../../shared/utils/server-availability';
 import { AccessTermsComponent } from './access-terms.component';
 
 type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
@@ -85,7 +86,7 @@ type PasswordStrength = 'weak' | 'medium' | 'strong' | null;
             <div class="alert" role="alert">
               <span class="alert__icon" aria-hidden="true">!</span>
               <div>
-                <p class="alert__title">{{ passwordStage() ? 'No se pudo guardar la contraseña' : 'No se pudo completar el acceso' }}</p>
+                <p class="alert__title">{{ alertTitle() }}</p>
                 <p class="alert__msg">{{ msg }}</p>
               </div>
             </div>
@@ -318,6 +319,10 @@ export class ChangePasswordComponent implements OnInit {
   readonly showConfirm = signal<boolean>(false);
   readonly isLoading = signal<boolean>(false);
   readonly errorMessage = signal<string | null>(null);
+  /** El fallo fue del servidor (500/502/503/504/sin respuesta): la contraseña no es la causa. */
+  readonly serverUnavailable = signal<boolean>(false);
+  readonly alertTitle = computed(() => this.serverUnavailable() ? SERVER_UNAVAILABLE_TITLE
+    : this.passwordStage() ? 'No se pudo guardar la contraseña' : 'No se pudo completar el acceso');
   readonly passwordStrength = signal<PasswordStrength>(null);
 
   protected leaveSetup(): void {
@@ -392,6 +397,7 @@ export class ChangePasswordComponent implements OnInit {
     }
 
     this.errorMessage.set(null);
+    this.serverUnavailable.set(false);
     this.isLoading.set(true);
 
     const { currentPassword, newPassword, confirmPassword } =
@@ -442,8 +448,13 @@ export class ChangePasswordComponent implements OnInit {
 
   private handleError(error: unknown): void {
     this.isLoading.set(false);
+    if (isServerUnavailable(error)) {
+      this.serverUnavailable.set(true);
+      this.errorMessage.set(SERVER_UNAVAILABLE_MESSAGE);
+      return;
+    }
     if (error instanceof HttpErrorResponse) {
-      if (error.status === 429 || error.error?.code === "AUTH_LIMITS_UNAVAILABLE") {
+      if (error.status === 429) {
         this.errorMessage.set(error.error.message);
         return;
       }
