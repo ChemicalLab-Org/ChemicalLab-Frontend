@@ -11,6 +11,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { catchError, EMPTY } from 'rxjs';
 import { AuthService } from '../../../core/services/auth.service';
+import { ServerWakeService } from '../../../core/services/server-wake.service';
 import { AuthResponse } from '../../../shared/models';
 
 @Component({
@@ -200,6 +201,7 @@ export class LoginComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly serverWake = inject(ServerWakeService);
 
   readonly form: FormGroup = this.fb.nonNullable.group({
     usernameOrEmail: ['', [Validators.required]],
@@ -221,6 +223,8 @@ export class LoginComponent implements OnInit {
     if (this.authService.isAuthenticated()) {
       this.authService.clearLocalSession();
     }
+    // Hosting con suspensión por inactividad: el servidor arranca mientras se escriben las credenciales.
+    this.serverWake.wakeOnce();
   }
 
   togglePasswordVisibility(): void {

@@ -19,5 +19,7 @@ export const environment = {
   // Endpoint SockJS/STOMP de la pizarra interactiva. Debe apuntar al mismo backend que
   // apiUrl y a la ruta SockJS del backend (/ws). Ajustar junto con apiUrl según el escenario
   // de despliegue (servidor institucional en LAN, reverse proxy o nube).
-  wsUrl: 'https://chemicallab-backend.onrender.com/ws'
+  wsUrl: 'https://chemicallab-backend.onrender.com/ws',
+  // Solo la configuración `render` despierta el backend al abrir el acceso (ServerWakeService).
+  wakeServerOnLogin: false
 };
