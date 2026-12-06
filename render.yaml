@@ -1,0 +1,33 @@
+# Blueprint de Render para el frontend estático de ChemicalLab (plan gratuito).
+# Guía paso a paso: DEPLOY.md. El backend tiene su propio render.yaml en ChemicalLab-Backend.
+services:
+  - type: web
+    name: chemicallab-web
+    runtime: static
+    branch: main
+    buildCommand: npm ci && npm run build:render
+    staticPublishPath: ./dist/chemical-lab-frontend/browser
+    envVars:
+      # Origen https del backend en Render, sin ruta ni barra final. Se pide al crear el Blueprint.
+      - key: CHEMICALLAB_API_ORIGIN
+        sync: false
+    routes:
+      # Angular resuelve sus rutas en el navegador.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      # Los JS/CSS llevan hash en el nombre: se guardan un año y no se vuelven a descargar en cada clase.
+      - path: /*.js
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /*.css
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      # index.html se revalida para recoger cada nueva versión.
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
