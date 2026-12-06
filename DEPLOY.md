@@ -1,69 +1,42 @@
-# Despliegue del frontend — ChemicalLab
+# Despliegue del frontend de ChemicalLab
 
-Frontend Angular del laboratorio químico digital. Se despliega como **sitio estático** en
-**Vercel** (o Render Static Site). La guía de despliegue completa del sistema (backend +
-base de datos) está en `ChemicalLab-Backend/DEPLOY.md`.
+Frontend Angular del laboratorio químico digital. Se publica como **sitio estático gratuito de Render** junto con el backend en Render (Ohio) y la base en Neon. La guía completa del sistema, con el orden de arranque, está en `ChemicalLab-Backend/docs/despliegue-render-neon.md`. El backend tiene su propio `render.yaml`.
 
-## Configuración de la URL del backend
+## Configuración `render`
 
-La URL del backend se define por entorno:
+`npm run build:render` ejecuta dos pasos:
 
-- **Desarrollo** (`src/environments/environment.ts`): `apiUrl: '/api'`, que el
-  `proxy.conf.json` redirige a `http://localhost:8080`.
-- **Producción** (`src/environments/environment.prod.ts`): apunta al backend desplegado.
+1. `scripts/entorno-render.mjs` lee `CHEMICALLAB_API_ORIGIN`, el origen https del backend sin ruta (por ejemplo `https://chemicallab-api.onrender.com`). Escribe `src/environments/environment.render.ts` con `apiUrl` `<origen>/api`, `wsUrl` `<origen>/ws` y `wakeServerOnLogin: true`. Rechaza orígenes sin https o con ruta.
+2. `ng build --configuration render`. Es la misma configuración optimizada que `colegio`, con ese archivo de entorno.
 
-Antes de desplegar, edita `src/environments/environment.prod.ts` y reemplaza la URL por la
-del backend real en Render:
+La salida queda en `dist/chemical-lab-frontend/browser`.
 
-```ts
-export const environment = {
-  production: true,
-  apiUrl: 'https://chemicallab-backend.onrender.com/api'
-};
+## Despertar el backend al iniciar sesión
+
+El backend gratuito de Render se suspende tras 15 minutos sin tráfico y tarda alrededor de un minuto en volver. Con `wakeServerOnLogin: true`, al abrir la página de inicio de sesión `ServerWakeService` envía **una sola** petición `GET /api/health`. La envía sin token ni interceptores y con un plazo de 2 minutos. Así el backend arranca mientras la persona escribe su contraseña. No hay pings periódicos: el servicio vuelve a dormir cuando termina la clase y se cierran las pizarras. En los demás entornos el indicador es `false` y no se envía nada.
+
+## Despliegue en Render (Blueprint)
+
+1. En Render, **New → Blueprint** y conecta este repositorio. `render.yaml` usa la rama `main`.
+2. Render pide `CHEMICALLAB_API_ORIGIN`: el origen del backend desplegado, sin `/api` ni barra final.
+3. El Blueprint configura:
+   - la construcción `npm ci && npm run build:render`;
+   - la publicación de `dist/chemical-lab-frontend/browser`;
+   - la reescritura de `/*` a `/index.html` para las rutas de Angular;
+   - las cabeceras:
+     - `Cache-Control: public, max-age=31536000, immutable` para los JS y CSS, cuyo nombre lleva hash;
+     - `no-cache` para `index.html`;
+     - `X-Content-Type-Options: nosniff`.
+4. Cuando el sitio esté publicado, copia su origen, por ejemplo `https://chemicallab-web.onrender.com`. Ponlo en `APP_CORS_ALLOWED_ORIGINS` del backend.
+
+Si cambia el origen del backend, actualiza `CHEMICALLAB_API_ORIGIN` y lanza **Manual Deploy**. La URL queda fijada en el build.
+
+## Build local
+
+```powershell
+npm ci
+$env:CHEMICALLAB_API_ORIGIN = 'https://chemicallab-api.onrender.com'
+npm run build:render
 ```
 
-El build de producción (`ng build`) reemplaza automáticamente `environment.ts` por
-`environment.prod.ts` (ver `fileReplacements` en `angular.json`).
-
-## Build
-
-```bash
-npm install
-npm run build
-```
-
-- **Output directory:** `dist/chemical-lab-frontend/browser`
-- El build por defecto usa la configuración de producción.
-
-## Despliegue en Vercel
-
-1. **New Project** e importa el repositorio `ChemicalLab-Frontend`.
-2. Framework preset: **Angular** (o "Other").
-3. **Build Command:** `npm run build`
-4. **Output Directory:** `dist/chemical-lab-frontend/browser`
-5. El archivo `vercel.json` ya incluye el rewrite para que el enrutado SPA de Angular
-   funcione (todas las rutas sirven `index.html`):
-
-   ```json
-   {
-     "rewrites": [
-       { "source": "/(.*)", "destination": "/index.html" }
-     ]
-   }
-   ```
-
-## Alternativa: Render Static Site
-
-- **Build Command:** `npm run build`
-- **Publish Directory:** `dist/chemical-lab-frontend/browser`
-- Regla de rewrite para el enrutado SPA:
-
-  ```
-  /*    /index.html   200
-  ```
-
-## Después de desplegar
-
-Una vez conozcas la URL pública del frontend (ej: `https://chemicallab.vercel.app`),
-configúrala en el backend (variable `APP_CORS_ALLOWED_ORIGINS` en Render) para evitar errores
-de CORS.
+`npm run build` sigue generando la configuración de producción con `environment.prod.ts`. `vercel.json` se conserva por si se vuelve a publicar en Vercel, con el mismo directorio de salida y el rewrite a `index.html`.

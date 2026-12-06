@@ -6,6 +6,7 @@
     "start": "ng serve",
     "build": "ng build",
     "build:colegio": "ng build --configuration colegio",
+    "build:render": "node scripts/entorno-render.mjs && ng build --configuration render",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
   },
