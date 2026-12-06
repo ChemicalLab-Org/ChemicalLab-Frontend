@@ -24,7 +24,7 @@ const WIDE_PX = 832;
     <div class="layout" [class.layout--wide]="wide()">
       @if (sections().length > 1) {
         <details class="toc" [attr.open]="wide() ? '' : null">
-          <summary>Índice del documento</summary>
+          <summary [attr.tabindex]="wide() ? -1 : null">Índice del documento</summary>
           <nav aria-label="Índice del documento">
             <ol>
               @for (section of sections(); track section.id) {
