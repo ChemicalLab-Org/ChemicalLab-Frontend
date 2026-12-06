@@ -6,7 +6,7 @@
 .document-brand__icon { display: grid; place-items: center; background: var(--color-primary-700); color: white; width: 2.75rem; height: 2.75rem; border-radius: 12px; }
 .document-brand small { display: block; font-size: .625rem; text-transform: uppercase; letter-spacing: .12em; color: var(--color-neutral-500); font-weight: 600; margin-top: .15rem; }
 .document-back { font-size: .8125rem; font-weight: 600; text-decoration: none; color: var(--color-primary-800); display: flex; align-items: center; gap: .5rem; white-space: nowrap; padding: .65rem .9rem; border: 1px solid #c8dfd4; border-radius: 8px; background: #fff; }
-.document-page { width: min(100%, 62rem); margin: auto; padding: clamp(2rem, 6vw, 4.5rem) 2rem 3rem; }
+.document-page { width: min(100%, 68rem); margin: auto; padding: clamp(2rem, 6vw, 4.5rem) 2rem 3rem; }
 .document-intro { max-width: 46rem; margin-bottom: 2rem; }
 .document-eyebrow { display: block; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--color-primary-700); margin-bottom: 1rem; }
 .document-intro h1 { font-size: clamp(1.8rem, 4vw, 2.75rem); line-height: 1.15; letter-spacing: -.035em; margin: 0 0 1rem; color: var(--color-primary-900); }
@@ -19,7 +19,10 @@
 .document-card h2 { margin: .65rem 0; font-size: 1.25rem; letter-spacing: -.02em; }
 .document-card p { margin: 0 0 1.75rem; line-height: 1.7; font-size: .875rem; color: var(--color-neutral-600); }
 .document-card__action { display: flex; gap: 1rem; align-items: center; margin-top: auto; font-size: .8125rem; font-weight: 700; color: var(--color-primary-800); }
-.document-paper { margin: 0; padding: clamp(1.25rem, 4vw, 2.5rem); border-radius: 16px; border: 1px solid #dce8e2; background: white; }
+.document-related { display: flex; align-items: center; justify-content: space-between; gap: 1rem; max-width: 46rem; margin: 0 0 1.5rem; padding: 1rem 1.25rem; border: 1px solid var(--color-primary-200, #c8dfd4); border-radius: 12px; background: var(--color-primary-50); color: var(--color-primary-900); text-decoration: none; }
+.document-related small { display: block; margin-top: .2rem; font-size: .8125rem; color: var(--color-neutral-700); }
+.document-related:hover { border-color: var(--color-primary-400); }
+.document-paper { margin: 0; padding: clamp(1rem, 4vw, 2.5rem); border-radius: 16px; border: 1px solid #dce8e2; background: white; }
 .document-index { display: inline-flex; align-items: center; gap: .75rem; margin-top: 1.5rem; font-size: .8125rem; font-weight: 600; text-decoration: none; color: var(--color-primary-800); }
 .document-footer { max-width: 72rem; margin: auto; padding: 1.5rem 2rem 2rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; color: var(--color-neutral-500); font-size: .75rem; }
 .document-footer a { text-decoration: none; color: var(--color-primary-800); }
