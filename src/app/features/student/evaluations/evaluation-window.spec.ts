@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { of, throwError } from 'rxjs';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,8 @@ import { StudentEvaluationsComponent } from './student-evaluations.component';
 import { StudentResultsComponent } from './student-results.component';
 import { AuthService } from '../../../core/services/auth.service';
 import { UsageMetricsService } from '../../../core/services/usage-metrics.service';
+import { StudentEvaluationsService } from '../../../core/services/student-evaluations.service';
+import { StudentScopeService } from '../../../core/services/student-scope.service';
 import { ExamSessionService } from '../../../core/services/exam-session.service';
 import { environment } from '../../../../environments/environment';
 import { AttemptResponse, StudentEvaluationDetailResponse, StudentEvaluationResponse } from '../../../shared/models';
@@ -149,5 +152,84 @@ describe('T05 server windows and hidden results', () => {
     expect(resultFixture.nativeElement.textContent).toContain('Esperando al grupo');
     expect(resultFixture.nativeElement.textContent).not.toContain('Cierre de las ventanas:');
     resultFixture.destroy();
+  });
+  describe('no se avanza ni se envía con preguntas en blanco', () => {
+    const questions: StudentEvaluationDetailResponse['questions'] = [
+      { id: 3, questionText: 'PRIMERA', questionType: 'MULTIPLE_CHOICE', points: 4, orderIndex: 0, required: true,
+        options: [{ id: 4, optionText: 'A', orderIndex: 0 }, { id: 5, optionText: 'B', orderIndex: 1 }] },
+      { id: 6, questionText: 'SEGUNDA', questionType: 'OPEN_TEXT', points: 4, orderIndex: 1, required: false, options: [] },
+      { id: 7, questionText: 'TERCERA', questionType: 'MULTIPLE_CHOICE', points: 4, orderIndex: 2, required: false,
+        options: [{ id: 8, optionText: 'C', orderIndex: 0 }] },
+    ];
+    const order = { questionOrder: [3, 6, 7] };
+    function take(mode: 'ALL_AT_ONCE' | 'ONE_BY_ONE', extra: Partial<AttemptResponse> = {}) {
+      vi.spyOn(TestBed.inject(StudentScopeService), 'studentMode', 'get').mockReturnValue(true);
+      const service = TestBed.inject(StudentEvaluationsService);
+      // La pantalla decide con studentMode; las llamadas siguen por HTTP simple para no repetir el adaptador.
+      vi.spyOn(service, 'listStudentEvaluations').mockReturnValue(of([listing()]));
+      vi.spyOn(service, 'getAttempt').mockReturnValue(of(attempt({ ...order, ...extra })));
+      vi.spyOn(service, 'getStudentEvaluation').mockReturnValue(of(detail({ questionDisplayMode: mode, questions })));
+      const save = vi.spyOn(service, 'saveAnswer').mockReturnValue(of(attempt({ ...order, ...extra })));
+      const submit = vi.spyOn(service, 'submitAttempt').mockReturnValue(of(attempt({ ...order, status: 'GRADED' })));
+      const exit = vi.spyOn(service, 'exitAttempt').mockReturnValue(of(attempt({ ...order, status: 'GRADED', canAnswer: false })));
+      fixture = TestBed.createComponent(StudentEvaluationsComponent); fixture.detectChanges();
+      const component = fixture.componentInstance;
+      component.continueAttempt(listing({ attemptStatus: 'IN_PROGRESS', canStart: false, inProgressAttemptId: 42 }));
+      fixture.detectChanges();
+      return { component, save, submit, exit };
+    }
+    const text = () => fixture.nativeElement.textContent as string;
+
+    it('una por una: exige responder la actual, también las no obligatorias, y dice qué falta', () => {
+      const { component, save } = take('ONE_BY_ONE');
+      component.advanceOrFinish(); fixture.detectChanges();
+      expect(text()).toContain('Te falta responder la pregunta 1: marca una alternativa');
+      expect(component.currentIndex()).toBe(0); expect(save).not.toHaveBeenCalled();
+      component.selectOption(3, 4); component.advanceOrFinish();
+      expect(component.currentIndex()).toBe(1);
+      component.onTextInput(6, '   '); component.advanceOrFinish(); fixture.detectChanges();
+      expect(text()).toContain('Te falta responder la pregunta 2: escribe tu respuesta');
+      expect(component.currentIndex()).toBe(1); expect(save).toHaveBeenCalledTimes(1);
+    });
+    it('una por una: vuelve atrás, corrige y sigue con la contigua sin perder lo escrito', () => {
+      const { component, save } = take('ONE_BY_ONE', { currentQuestionIndex: 1,
+        answers: [{ questionId: 3, selectedOptionId: 4, answerText: null }] as any });
+      component.onTextInput(6, 'a medias'); fixture.detectChanges();
+      const back = [...fixture.nativeElement.querySelectorAll('button')].find((b: any) => b.textContent.includes('Anterior')) as HTMLButtonElement;
+      back.click(); fixture.detectChanges();
+      expect(text()).toContain('PRIMERA'); expect(component.answerFor(3)).toBe(4);
+      component.selectOption(3, 5); component.advanceOrFinish();
+      expect(save).toHaveBeenCalledWith(42, { questionId: 3, selectedOptionId: 5 });
+      expect(component.currentIndex()).toBe(1); expect(component.answerTextFor(6)).toBe('a medias');
+    });
+    it('una por una: la última no finaliza si quedó alguna anterior en blanco', () => {
+      const { component, submit } = take('ONE_BY_ONE', { currentQuestionIndex: 2,
+        answers: [{ questionId: 3, selectedOptionId: 4, answerText: null }] as any });
+      component.selectOption(7, 8); component.advanceOrFinish(); fixture.detectChanges();
+      expect(component.currentIndex()).toBe(1); expect(text()).toContain('Te falta responder la pregunta 2.');
+      expect(submit).not.toHaveBeenCalled();
+    });
+    it('todas juntas: no ofrece enviar con blancos y enumera las que faltan', () => {
+      const { component, submit } = take('ALL_AT_ONCE');
+      component.selectOption(3, 4); component.askSubmit(); fixture.detectChanges();
+      expect(text()).toContain('Te faltan 2 preguntas por responder: 2 y 3.');
+      expect(fixture.nativeElement.querySelectorAll('.q-card--missing').length).toBe(2);
+      expect(component.confirmState()).toBeNull(); expect(submit).not.toHaveBeenCalled();
+      component.onTextInput(6, 'lista'); component.selectOption(7, 8); component.askSubmit();
+      expect(component.confirmState()?.title).toBe('Enviar evaluación');
+    });
+    it('el tiempo agotado envía aunque haya preguntas en blanco', () => {
+      vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2030-06-03T15:06:00Z'));
+      const { component, submit, exit } = take('ALL_AT_ONCE', { answerDeadlineAt: '2030-06-03T10:05:00', serverNow: '2030-06-03T10:06:00' });
+      expect(submit).toHaveBeenCalledTimes(1); expect(exit).not.toHaveBeenCalled(); expect(component.view()).toBe('submitted');
+    });
+    it('si para el servidor aún quedan segundos, guarda el texto y cierra el intento', () => {
+      const { component, save, submit, exit } = take('ALL_AT_ONCE');
+      component.onTextInput(6, 'escribiendo');
+      submit.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403 })));
+      (component as any).handleTimeUp();
+      expect(save).toHaveBeenCalledWith(42, { questionId: 6, answerText: 'escribiendo' });
+      expect(exit).toHaveBeenCalledWith(42); expect(component.view()).toBe('submitted');
+    });
   });
 });

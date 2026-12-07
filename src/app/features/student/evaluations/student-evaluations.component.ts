@@ -5,7 +5,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../../core/services/auth.service';
 import { UsageMetricsService } from '../../../core/services/usage-metrics.service';
 import { StudentEvaluationsService } from '../../../core/services/student-evaluations.service';
+import { EMPTY, catchError, concatMap, endWith, from, ignoreElements, switchMap } from 'rxjs';
 import { ExamSessionService } from '../../../core/services/exam-session.service';
+import { StudentScopeService } from '../../../core/services/student-scope.service';
 import {
   SidebarComponent,
   SidebarNavItem,
@@ -322,7 +324,9 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
                   @if (d.questionDisplayMode === 'ONE_BY_ONE') {
                     <li>
                       <span class="material-icons">arrow_forward</span>
-                      Avanzas pregunta por pregunta y no podrás volver a una anterior.
+                      {{ canGoBack
+                        ? 'Debes responder cada pregunta para pasar a la siguiente. Puedes volver a las anteriores.'
+                        : 'Debes responder cada pregunta para pasar a la siguiente y no podrás volver a una anterior.' }}
                     </li>
                   }
                   <li>
@@ -505,7 +509,7 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
             } @else {
             <div class="ev-questions">
               @for (q of visibleQuestions(); track q.id) {
-                <div class="q-card">
+                <div class="q-card" [id]="'pregunta-' + q.id" [class.q-card--missing]="missingIds().includes(q.id) && !isAnswered(q)">
                   <div class="q-card__head">
                     <div class="q-card__num">{{ isOneByOne() ? currentIndex() + 1 : ($index + 1) }}</div>
                     <div class="q-card__text">
@@ -572,14 +576,18 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
             }
 
             @if (submitError()) {
-              <div class="alert alert-danger">
+              <div class="alert alert-danger" role="alert">
                 <span class="material-icons">error_outline</span> {{ submitError() }}
               </div>
             }
 
             <div class="ev-take__actions">
               @if (isOneByOne()) {
-                <!-- Flujo secuencial: sin botón "Anterior"; no se puede volver atrás. -->
+                @if (canGoBack && currentIndex() > 0) {
+                  <button type="button" class="btn btn-secondary btn-lg" [disabled]="advancing() || submitting()" (click)="goBack()">
+                    <span class="material-icons">arrow_back</span> Anterior
+                  </button>
+                }
                 @if (sequentialComplete()) {
                   <button
                     type="button"
@@ -696,6 +704,7 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly usageMetrics = inject(UsageMetricsService);
   private readonly examSession = inject(ExamSessionService);
+  private readonly scope = inject(StudentScopeService);
 
   // ── Estado general ──
   readonly view = signal<View>('list');
@@ -823,15 +832,8 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
   readonly hasOpenQuestions = computed(() =>
     (this.detail()?.questions ?? []).some((q) => q.questionType === 'OPEN_TEXT')
   );
-  /** Preguntas abiertas obligatorias que aún están en blanco. */
-  readonly requiredOpenMissing = computed(() =>
-    (this.detail()?.questions ?? []).filter(
-      (q) =>
-        q.questionType === 'OPEN_TEXT' &&
-        q.required &&
-        (this.textAnswers()[q.id] ?? '').trim().length === 0
-    )
-  );
+  /** Preguntas señaladas como pendientes tras intentar enviar; se dejan de marcar al responderlas. */
+  readonly missingIds = signal<readonly number[]>([]);
   readonly progressPct = computed(() => {
     const total = this.detail()?.questions.length ?? 0;
     if (total === 0) return 0;
@@ -848,6 +850,10 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
   readonly periodicTableAllowed = computed(
     () => this.detail()?.allowPeriodicTable === true
   );
+  /** Solo el motor institucional admite corregir una pregunta anterior; el heredado la bloquea al avanzar. */
+  get canGoBack(): boolean {
+    return this.scope.studentMode;
+  }
   readonly tabExitTracked = computed(() => this.detail()?.trackTabExit === true);
 
   /**
@@ -1198,8 +1204,9 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
     this.answers.set(map);
     this.textAnswers.set(textMap);
     this.submitError.set(null);
+    this.missingIds.set([]);
     // En el modo una por una, continuamos desde la pregunta pendiente que indica el
-    // backend (las anteriores quedan bloqueadas); en todas juntas el índice es indiferente.
+    // backend (desde ahí se puede volver a las anteriores); en todas juntas el índice es indiferente.
     this.currentIndex.set(attempt.currentQuestionIndex ?? 0);
     this.autoSubmitted = false;
     this.exited = false;
@@ -1346,9 +1353,9 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
   // ═══════════════ Avance secuencial una por una (ONE_BY_ONE) ═══════════════
 
   /**
-   * Confirma la respuesta de la pregunta actual y avanza. El backend guarda la respuesta
-   * y bloquea la pregunta (no hay retroceso). Si es la última, tras guardar se envía la
-   * evaluación. No existe acción para volver a una pregunta anterior.
+   * Confirma la respuesta de la pregunta actual y avanza. Sin responderla no se avanza, sea o
+   * no obligatoria. Si es la última, tras guardar se envía la evaluación. El servidor aplica la
+   * misma regla: solo abre la siguiente pregunta al recibir la respuesta de la actual.
    */
   advanceOrFinish(): void {
     const attempt = this.attempt();
@@ -1359,11 +1366,12 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
     const wasLast = this.isLastQuestion();
     const isOpen = current.questionType === 'OPEN_TEXT';
 
-    // No se avanza si una abierta obligatoria queda en blanco.
-    if (isOpen && current.required && (this.textAnswers()[current.id] ?? '').trim().length === 0) {
-      this.submitError.set('Esta pregunta es obligatoria: escribe tu respuesta para continuar.');
+    if (!this.isAnswered(current)) {
+      this.submitError.set(`Te falta responder la pregunta ${this.currentIndex() + 1}: ${
+        isOpen ? 'escribe tu respuesta' : 'marca una alternativa'} para continuar.`);
       return;
     }
+    if (wasLast && this.blockedByMissing()) return;
 
     const payload = isOpen
       ? { questionId: current.id, answerText: (this.textAnswers()[current.id] ?? '').trim() }
@@ -1377,12 +1385,13 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
         next: (updated) => {
           this.attempt.set(updated);
           this.advancing.set(false);
+          if (this.autoSubmitted) return;
           if (wasLast) {
             // La última respuesta ya quedó guardada: se finaliza el intento.
             this.doSubmit();
           } else {
-            // Continuamos desde la pregunta pendiente que indica el backend.
-            this.currentIndex.set(updated.currentQuestionIndex ?? this.currentIndex() + 1);
+            // Si se corrigió una anterior, la siguiente es la contigua y no la pendiente del servidor.
+            this.currentIndex.update((index) => index + 1);
           }
         },
         error: (err: HttpErrorResponse) => {
@@ -1395,7 +1404,32 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
 
   /** Finaliza el intento desde la pantalla de "todas respondidas" (modo una por una). */
   finishSequential(): void {
-    this.askFinalSubmit();
+    if (!this.blockedByMissing()) this.askFinalSubmit();
+  }
+
+  /** Vuelve a la pregunta anterior; lo escrito en la actual se conserva en pantalla. */
+  goBack(): void {
+    if (!this.canGoBack || this.advancing() || this.submitting()) return;
+    this.submitError.set(null);
+    this.currentIndex.update((index) => Math.max(0, index - 1));
+  }
+
+  /** Impide el envío manual con preguntas en blanco: dice cuáles faltan y lleva a la primera. */
+  private blockedByMissing(): boolean {
+    const questions = this.orderedQuestions();
+    const missing = questions.filter((q) => !this.isAnswered(q));
+    this.missingIds.set(missing.map((q) => q.id));
+    if (missing.length === 0) return false;
+    const numbers = missing.map((q) => String(questions.indexOf(q) + 1));
+    this.submitError.set(numbers.length === 1
+      ? `Te falta responder la pregunta ${numbers[0]}.`
+      : `Te faltan ${numbers.length} preguntas por responder: ${numbers.slice(0, -1).join(', ')} y ${numbers.at(-1)}.`);
+    if (this.isOneByOne()) {
+      if (this.canGoBack) this.currentIndex.set(questions.indexOf(missing[0]));
+    } else {
+      document.getElementById('pregunta-' + missing[0].id)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+    }
+    return true;
   }
 
   private showFinalized(attempt: AttemptResponse): boolean {
@@ -1613,32 +1647,8 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
   // ═══════════════ Envío ═══════════════
 
   askSubmit(): void {
-    // Una abierta obligatoria en blanco bloquea el envío (el backend también lo valida).
-    const missingRequired = this.requiredOpenMissing().length;
-    if (missingRequired > 0) {
-      this.submitError.set(
-        missingRequired === 1
-          ? 'Tienes una pregunta abierta obligatoria sin responder.'
-          : `Tienes ${missingRequired} preguntas abiertas obligatorias sin responder.`
-      );
-      return;
-    }
-
-    const total = this.detail()?.questions.length ?? 0;
-    const unanswered = total - this.answeredCount();
-
-    if (unanswered > 0) {
-      this.confirmState.set({
-        title: 'Preguntas sin responder',
-        message: `Aún tienes ${unanswered} ${
-          unanswered === 1 ? 'pregunta sin responder' : 'preguntas sin responder'
-        }. ¿Deseas continuar de todos modos?`,
-        confirmLabel: 'Continuar',
-        onConfirm: () => this.askFinalSubmit(),
-      });
-    } else {
-      this.askFinalSubmit();
-    }
+    // El envío automático por tiempo agotado no pasa por aquí: sale aunque haya preguntas en blanco.
+    if (!this.blockedByMissing()) this.askFinalSubmit();
   }
 
   private askFinalSubmit(): void {
@@ -1694,10 +1704,41 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
         this.view.set('submitted');
       },
       error: (err: HttpErrorResponse) => {
+        if (auto && err.status === 403) {
+          this.closeExpired(attempt);
+          return;
+        }
         this.submitting.set(false);
         this.submitError.set(this.extractError(err, 'No se pudo enviar la evaluación.'));
         this.recoverRejectedAnswer(err);
         if (!auto && this.view() === 'take') { this.startTimer(); this.attachTabExitListeners(); }
+      },
+    });
+  }
+
+  /**
+   * El reloj del dispositivo puede ir adelantado: para el servidor aún quedan segundos y rechaza un envío con
+   * preguntas en blanco. El tiempo de la estudiante ya terminó, así que se cierra con lo guardado, tras
+   * reenviar los textos abiertos que aún estuviera escribiendo (solo en «todas juntas»).
+   */
+  private closeExpired(attempt: AttemptResponse): void {
+    const texts = this.isOneByOne() ? [] : Object.entries(this.textAnswers())
+      .map(([id, text]) => ({ questionId: Number(id), answerText: (text ?? '').trim() }))
+      .filter((answer) => answer.answerText.length > 0);
+    from(texts).pipe(
+      concatMap((answer) => this.service.saveAnswer(attempt.id, answer)),
+      catchError(() => EMPTY),
+      ignoreElements(),
+      endWith(null),
+      switchMap(() => this.service.exitAttempt(attempt.id)),
+    ).subscribe({
+      next: (closed) => {
+        this.submitting.set(false);
+        this.showFinalized(closed);
+      },
+      error: (err: HttpErrorResponse) => {
+        this.submitting.set(false);
+        this.submitError.set(this.extractError(err, 'No se pudo enviar la evaluación.'));
       },
     });
   }
