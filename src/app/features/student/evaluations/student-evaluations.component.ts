@@ -194,6 +194,10 @@ const ATTEMPT_STORAGE_PREFIX = 'chemlab.eval.attempt.';
                     </div>
 
                     <div class="ev-card__action">
+                      @if (missedRetry(ev)) {
+                        <p class="form-hint">El plazo venció: ya no puedes usar los intentos que te quedaban. Si necesitas
+                          otra oportunidad, pide a tu docente que asigne una evaluación nueva.</p>
+                      }
                       @if (hasInProgress(ev)) {
                         <button type="button" class="btn btn-primary" (click)="continueAttempt(ev)">
                           Continuar intento <span class="material-icons">arrow_forward</span>
@@ -1034,6 +1038,11 @@ export class StudentEvaluationsComponent implements OnInit, OnDestroy {
 
   isOverdue(ev: StudentEvaluationResponse): boolean {
     return ev.accessState === 'EXPIRED';
+  }
+
+  /** Ya rindió y le quedaban intentos, pero el plazo de la entrega terminó. */
+  missedRetry(ev: StudentEvaluationResponse): boolean {
+    return this.isOverdue(ev) && this.isSubmitted(ev) && !this.attemptsExhausted(ev);
   }
 
   attemptsExhausted(ev: StudentEvaluationResponse): boolean {
