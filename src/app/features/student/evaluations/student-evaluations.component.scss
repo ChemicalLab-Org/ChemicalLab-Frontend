@@ -430,7 +430,9 @@
 
   &__actions {
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    gap: var(--space-3);
     margin-top: var(--space-2);
   }
 }
@@ -446,6 +448,10 @@
   border: 1.5px solid var(--color-neutral-200);
   border-radius: var(--radius-lg);
   padding: var(--space-5) var(--space-6);
+
+  &--missing {
+    border-color: var(--color-danger);
+  }
 
   &__head {
     display: flex;
