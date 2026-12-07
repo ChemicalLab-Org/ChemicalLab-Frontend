@@ -77,8 +77,8 @@ interface Entry { delivery: DeliveryRow; attempts: AttemptRow[]; }
 /** La nota institucional se expresa en la escala vigesimal del colegio. */
 const SCALE = 20;
 
-const LOCKED_MESSAGE = 'Tu evaluación fue enviada correctamente. La revisión estará disponible cuando cierren las ' +
-  'ventanas de la evaluación y el docente cierre las calificaciones de la sección.';
+const LOCKED_MESSAGE = 'Tu evaluación ya está calificada. Verás tu nota y las respuestas cuando todo el grupo termine ' +
+  'sus intentos o venza el plazo, y no queden calificaciones del grupo por cerrar.';
 
 /**
  * Evaluaciones, intentos y resultados del estudiante institucional con la forma que esperan las pantallas originales.
@@ -399,7 +399,8 @@ function attemptView(delivery: DeliveryRow, own: OwnAttempt, content: DeliveryCo
 function review(entries: Entry[], entry: Entry, row: AttemptRow, correction: Correction | null) {
   const group = entries.filter(item => item.delivery.evaluationId === entry.delivery.evaluationId);
   const own = attempts(group);
-  const pending = !correction && row.status === 'PENDING_MANUAL_REVIEW';
+  // Pendiente del docente mientras su propia calificación siga abierta; si ya está cerrada, solo falta el grupo.
+  const pending = !correction && (row.status === 'PENDING_MANUAL_REVIEW' || !row.gradeClosed);
   const locked = !correction && !pending;
   const dues = group.map(item => item.delivery.dueAt).filter((value): value is string => !!value).sort();
   const score = correction?.finalScore ?? null;
@@ -419,7 +420,7 @@ function review(entries: Entry[], entry: Entry, row: AttemptRow, correction: Cor
     canViewDetailedFeedback: !!correction,
     reviewAvailable: !!correction,
     reviewLocked: locked,
-    reviewUnlockReason: (correction ? (group.some(item => item.delivery.withdrawn) ? 'ALL_ASSIGNED_STUDENTS_FINISHED' : 'DEADLINE_REACHED')
+    reviewUnlockReason: (correction ? (group.some(item => item.delivery.withdrawn || item.delivery.windowOpen) ? 'ALL_ASSIGNED_STUDENTS_FINISHED' : 'DEADLINE_REACHED')
       : dues.length ? 'LOCKED_WAITING_FOR_GROUP' : 'NO_DEADLINE') as
       StudentResultSummaryResponse['reviewUnlockReason'],
     reviewAvailableAt: dues.at(-1) ?? null,

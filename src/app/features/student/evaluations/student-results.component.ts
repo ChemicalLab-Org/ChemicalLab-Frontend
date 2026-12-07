@@ -98,7 +98,7 @@ const APPROVAL_PERCENTAGE = 60;
                     @if (r.reviewLocked) {
                       <!-- La revisión del grupo aún no cierra: no se muestra la nota. -->
                       <span class="badge badge-warning">
-                        <span class="material-icons">lock_clock</span> Revisión pendiente
+                        <span class="material-icons">lock_clock</span> Esperando al grupo
                       </span>
                     } @else if (!r.gradeClosed) {
                       <span class="badge badge-warning">
@@ -154,7 +154,7 @@ const APPROVAL_PERCENTAGE = 60;
                 <div class="review-pending__icon">
                   <span class="material-icons">lock_clock</span>
                 </div>
-                <h2 class="review-pending__title">Revisión pendiente</h2>
+                <h2 class="review-pending__title">Esperando al grupo</h2>
                 <p class="review-pending__text">
                   {{ d.reviewMessage ?? defaultLockedMessage }}
                 </p>
@@ -320,8 +320,7 @@ export class StudentResultsComponent implements OnInit {
   /** Mensaje de respaldo si el backend no envía uno mientras la revisión está bloqueada. */
   readonly defaultLockedMessage =
     'Tu evaluación fue enviada correctamente. La revisión estará disponible cuando ' +
-    'cierren las ventanas de todas las secciones, aunque las alumnas actuales hayan agotado sus intentos. ' +
-    'Las asignaciones sin fecha límite requieren que el docente las cierre.';
+    'todas las alumnas asignadas terminen sus intentos o cuando venza el plazo de todas las secciones.';
 
   ngOnInit(): void {
     this.load();
