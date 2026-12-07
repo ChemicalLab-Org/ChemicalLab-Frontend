@@ -125,12 +125,25 @@ describe('InstitutionalStudentEvaluationsAdapter', () => {
     http.expectOne(`${catalog}/own-deliveries?after=0`).flush({ items: [{ ...delivery, remainingAttempts: 0 }], nextAfter: null });
     http.expectOne(`${catalog}/own-deliveries/5/attempts?after=0`).flush({ items: [
       { attemptId: 40, evaluationId: 3, revisionId: 8, deliveryId: 5, title: 'Óxidos', status: 'GRADED', attemptNumber: 1,
-        student: null, gradeClosed: false },
+        student: null, gradeClosed: true },
     ], nextAfter: null });
     http.expectOne(`${execution}/own-attempts/40/correction`).flush({}, { status: 403, statusText: 'Forbidden' });
     expect(results).toEqual([expect.objectContaining({
       attemptId: 40, reviewLocked: true, reviewAvailable: false, finalScore: null, reviewAvailableAt: delivery.dueAt,
     })]);
+    http.verify();
+  });
+  it.each(['PENDING_MANUAL_REVIEW', 'GRADED'])('waits for the teacher, not the group, while the own %s grade is open', status => {
+    const { adapter, http } = setup();
+    let results: unknown[] = [];
+    adapter.results().subscribe(value => results = value);
+    http.expectOne(`${catalog}/own-deliveries?after=0`).flush({ items: [{ ...delivery, remainingAttempts: 0 }], nextAfter: null });
+    http.expectOne(`${catalog}/own-deliveries/5/attempts?after=0`).flush({ items: [
+      { attemptId: 40, evaluationId: 3, revisionId: 8, deliveryId: 5, title: 'Óxidos', status, attemptNumber: 1,
+        student: null, gradeClosed: false },
+    ], nextAfter: null });
+    http.match(`${execution}/own-attempts/40/correction`).forEach(r => r.flush({}, { status: 403, statusText: 'Forbidden' }));
+    expect(results).toEqual([expect.objectContaining({ reviewLocked: false, gradeClosed: false, finalScore: null })]);
     http.verify();
   });
   it('shows the published correction with the chosen option and the final grade', () => {
