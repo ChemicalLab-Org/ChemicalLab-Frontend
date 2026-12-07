@@ -122,6 +122,8 @@ export interface EvaluationResponse {
   readonly topic: string | null;
   readonly status: EvaluationStatus;
   readonly maxAttempts: number;
+  /** Panel institucional: último cierre de las entregas vigentes de la sección; null si no hay ninguna. */
+  readonly lastDueAt?: string | null;
   readonly timeLimitMinutes: number | null;
   readonly allowChemicalCalculator: boolean;
   readonly allowPeriodicTable: boolean;
@@ -144,6 +146,8 @@ export interface EvaluationDetailResponse {
   readonly topic: string | null;
   readonly status: EvaluationStatus;
   readonly maxAttempts: number;
+  /** Panel institucional: último cierre de las entregas vigentes de la sección; null si no hay ninguna. */
+  readonly lastDueAt?: string | null;
   readonly timeLimitMinutes: number | null;
   readonly allowChemicalCalculator: boolean;
   readonly allowPeriodicTable: boolean;

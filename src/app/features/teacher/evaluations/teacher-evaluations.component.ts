@@ -295,7 +295,17 @@ interface SectionOption {
                 @if (isInvalid('maxAttempts')) {
                   <span class="form-error">Debe ser un número entre 1 y 10.</span>
                 }
+                @if (attemptsHint(); as hint) { <span class="form-hint">{{ hint }}</span> }
               </div>
+              @if (attemptsClosed()) {
+                <div class="form-group form-group--full">
+                  <div class="alert alert-warning" role="status">
+                    <span class="material-icons">event_busy</span>
+                    El plazo de esta evaluación ya venció en la sección: aunque subas los intentos, nadie podrá volver a
+                    rendirla. Para dar otra oportunidad, crea una evaluación nueva y asígnala con otra fecha de cierre.
+                  </div>
+                </div>
+              }
 
               <div class="form-group">
                 <label class="form-label" for="timeLimitMinutes">Tiempo límite (min)</label>
@@ -927,6 +937,15 @@ export class TeacherEvaluationsComponent {
   readonly saving = signal<boolean>(false);
   readonly formError = signal<string | null>(null);
   private readonly editingId = signal<number | null>(null);
+  /** Último cierre en la sección de la evaluación que se edita; `undefined` fuera del panel institucional. */
+  private readonly editingDueAt = signal<string | null | undefined>(undefined);
+  readonly attemptsClosed = computed(() => {
+    const due = this.editingDueAt();
+    return this.formMode() === 'edit' && !!due && Date.parse(due) <= Date.now();
+  });
+  readonly attemptsHint = computed(() => this.formMode() === 'edit' && this.editingDueAt() !== undefined && !this.attemptsClosed()
+    ? 'Se aplica de inmediato y conserva los intentos y notas anteriores. No puede ser menor que los intentos ya usados. Si lo subes, la corrección puede volver a ocultarse hasta que el grupo termine o venza el plazo.'
+    : null);
 
   // Detalle
   readonly detailEvaluation = signal<EvaluationDetailResponse | null>(null);
@@ -1118,6 +1137,7 @@ export class TeacherEvaluationsComponent {
   openEdit(evaluation: EvaluationResponse | EvaluationDetailResponse): void {
     this.formMode.set('edit');
     this.editingId.set(evaluation.id);
+    this.editingDueAt.set(evaluation.lastDueAt);
     this.formError.set(null);
     this.form.reset({
       title: evaluation.title,

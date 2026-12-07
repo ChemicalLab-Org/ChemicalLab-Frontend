@@ -239,6 +239,10 @@ export class InstitutionalCatalogApi {
     return this.command<ClosureReceipt>('POST', `${this.authoring(scope)}/${evaluationId}/archive`);
   }
 
+  attemptsLimit(scope: ClassChoice, evaluationId: number, maxAttempts: number): Observable<{ maxAttempts: number }> {
+    return this.command('PUT', `${this.authoring(scope)}/${evaluationId}/attempts-limit`, { maxAttempts });
+  }
+
   withdraw(scope: ClassChoice, delivery: DeliveryKey): Observable<ClosureReceipt> {
     return this.command<ClosureReceipt>('POST', `${this.assigning(scope, delivery)}/${delivery.deliveryId}/withdraw`);
   }

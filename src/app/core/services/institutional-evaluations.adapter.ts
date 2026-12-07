@@ -19,8 +19,9 @@ const DEFAULT_WINDOW_DAYS = 30;
  * Evaluaciones del docente institucional con la forma que esperan las pantallas originales.
  * <p>
  * Cada evaluación de la sección se presenta con su revisión más reciente. Los cambios de datos y preguntas se
- * aplican sobre el borrador de esa revisión (si está publicada, se crea antes su sucesora, como exige el servidor);
- * asignar crea una entrega para todos los estudiantes matriculados en la sección activa.
+ * aplican sobre el borrador de esa revisión; si está publicada, se crea su sucesora ya con el cambio en una sola
+ * operación, de modo que un rechazo no deja borradores sueltos. Los intentos máximos son de la evaluación, no de una
+ * revisión: se cambian aparte y rigen de inmediato también para lo ya entregado. Asignar crea una entrega para todos los estudiantes matriculados en la sección activa.
  */
 @Injectable({ providedIn: 'root' })
 export class InstitutionalEvaluationsAdapter {
@@ -53,8 +54,15 @@ export class InstitutionalEvaluationsAdapter {
   }
 
   update(id: number, request: CreateEvaluationRequest): Observable<EvaluationResponse> {
-    return this.edit(id, payload => ({ ...payload, resource: { ...payload.resource, ...resource(request) } }))
-      .pipe(map(({ row, payload }) => summary(row, payload, [])));
+    return this.scope.run(scope => this.row(scope, id).pipe(
+      switchMap(row => this.draft(scope, row).pipe(switchMap(draft => {
+        const payload = { ...draft.payload, resource: { ...draft.payload.resource, ...resource(request) } };
+        if (!onlyAttemptsDiffer(draft.payload.resource, payload.resource)) return this.store(scope, row, draft, payload);
+        const result = { row, payload };
+        return draft.payload.resource.max_attempts === request.maxAttempts ? of(result)
+          : this.api.attemptsLimit(scope, id, request.maxAttempts).pipe(map(() => result));
+      }))),
+      map(({ row, payload }) => summary(row, payload, []))));
   }
 
   addQuestion(id: number, request: CreateQuestionRequest): Observable<QuestionResponse> {
@@ -130,18 +138,21 @@ export class InstitutionalEvaluationsAdapter {
       })));
   }
 
-  /** Aplica un cambio al borrador editable de la evaluación y lo guarda. */
+  /** Aplica un cambio al contenido más reciente de la evaluación y lo guarda. */
   private edit(id: number, change: (payload: DraftPayload) => DraftPayload):
       Observable<{ row: RevisionRow; payload: DraftPayload }> {
     return this.scope.run(scope => this.row(scope, id).pipe(
-      switchMap(row => row.status === 'DRAFT' ? of(row as { evaluationId: number; revisionId: number })
-        : this.api.command<RevisionReceipt>('POST', this.api.authoring(scope, row) + '/successor', { expectedVersion: row.version })),
-      switchMap(key => this.draft(scope, key)),
-      switchMap(draft => {
-        const payload = change(structuredClone(draft.payload));
-        return this.api.command<RevisionReceipt>('PUT', this.api.authoring(scope, draft), { expectedVersion: draft.version, payload })
-          .pipe(map(receipt => ({ row: asRow(receipt), payload })));
-      })));
+      switchMap(row => this.draft(scope, row).pipe(
+        switchMap(draft => this.store(scope, row, draft, change(structuredClone(draft.payload))))))));
+  }
+
+  /** Guarda en el borrador o, si la revisión está publicada, crea su sucesora con ese mismo contenido. */
+  private store(scope: ClassChoice, row: RevisionRow, draft: Draft, payload: DraftPayload):
+      Observable<{ row: RevisionRow; payload: DraftPayload }> {
+    const path = this.api.authoring(scope, row);
+    const body = { expectedVersion: draft.version, payload };
+    return (row.status === 'DRAFT' ? this.api.command<RevisionReceipt>('PUT', path, body)
+      : this.api.command<RevisionReceipt>('POST', path + '/successor', body)).pipe(map(receipt => ({ row: asRow(receipt), payload })));
   }
 
   private draft(scope: ClassChoice, key: { evaluationId: number; revisionId: number }): Observable<Draft> {
@@ -218,6 +229,12 @@ function resource(request: CreateEvaluationRequest): DraftPayload['resource'] {
   };
 }
 
+/** Vacío, nulo y ausente son el mismo valor en el formulario. */
+function onlyAttemptsDiffer(current: DraftPayload['resource'], next: DraftPayload['resource']): boolean {
+  return (Object.keys(next) as (keyof DraftPayload['resource'])[])
+    .every(key => key === 'max_attempts' || (current[key] || null) === (next[key] || null));
+}
+
 function withQuestion(payload: DraftPayload, id: number, request: CreateQuestionRequest): DraftPayload {
   const order = request.orderIndex ?? payload.questions.length;
   const created: DraftQuestion = {
@@ -262,6 +279,7 @@ function summary(row: RevisionRow, payload: DraftPayload | null, deliveries: Cla
     ...base,
     questionCount: payload?.questions.filter(q => q.active !== false).length ?? 0,
     assignmentCount: deliveries.filter(d => !d.withdrawn).length,
+    lastDueAt: lastDueAt(deliveries),
   };
 }
 
@@ -271,7 +289,14 @@ function detail(scope: ClassChoice, row: RevisionRow, payload: DraftPayload, del
     questions: payload.questions.filter(q => q.active !== false).sort((a, b) => a.order_index - b.order_index)
       .map(q => question(payload, q)),
     assignments: deliveries.map(d => assignment(scope, d)),
+    lastDueAt: lastDueAt(deliveries),
   };
+}
+
+function lastDueAt(deliveries: ClassDelivery[]): string | null {
+  const open = deliveries.filter(d => !d.withdrawn);
+  if (!open.length || open.some(d => !d.dueAt)) return null;
+  return open.map(d => d.dueAt!).reduce((last, due) => Date.parse(due) > Date.parse(last) ? due : last);
 }
 
 function fields(row: RevisionRow, payload: DraftPayload | null) {

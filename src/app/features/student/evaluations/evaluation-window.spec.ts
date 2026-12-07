@@ -74,6 +74,12 @@ describe('T05 server windows and hidden results', () => {
     expect(component.canStart(listing({ canStart: false, accessState: 'EXPIRED' }))).toBe(false);
     expect(academicTimestamp('2030-06-03T10:00:00')).toBe(Date.parse('2030-06-03T15:00:00Z'));
   });
+  it('explains that the deadline passed when attempts were left, and only then', () => {
+    create(listing({ accessState: 'EXPIRED', canStart: false, attemptStatus: 'GRADED', attemptsUsed: 1 }));
+    expect(fixture.nativeElement.textContent).toContain('pide a tu docente que asigne una evaluación nueva');
+    expect(fixture.componentInstance.missedRetry(listing({ accessState: 'EXPIRED', attemptStatus: 'GRADED', attemptsUsed: 2 }))).toBe(false);
+    expect(fixture.componentInstance.missedRetry(listing({ attemptStatus: 'GRADED', attemptsUsed: 1 }))).toBe(false);
+  });
   it('refreshes scheduled admission using new server responses', () => {
     const ev = listing({ accessState: 'SCHEDULED', canStart: false }); const component = create(ev);
     component.openEvaluation(ev);

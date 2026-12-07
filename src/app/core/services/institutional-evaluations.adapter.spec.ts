@@ -51,4 +51,53 @@ describe('InstitutionalEvaluationsAdapter', () => {
     http.verify();
     expect(titles).toEqual(['Tres', 'Uno']);
   });
+
+  const request = (extra: object = {}) => ({
+    title: 'Uno', description: 'Descripción', instructions: 'Instrucciones', topic: 'Óxidos', maxAttempts: 2, timeLimitMinutes: 30,
+    allowChemicalCalculator: true, allowPeriodicTable: false, trackTabExit: true, questionDisplayMode: 'ALL_AT_ONCE' as const,
+    randomizeQuestions: false, ...extra,
+  });
+  const evaluation = `${base}/evaluation-authoring/NEW/v1/evaluations/1`;
+  function open(http: HttpTestingController, status: string) {
+    http.expectOne(`${base}/evaluation-catalog/NEW/v1/revisions?after=0`).flush({ items: [row(1, 11, { status, version: 4 })], nextAfter: null });
+    http.expectOne(`${evaluation}/revisions/11/content`).flush({ evaluationId: 1, revisionId: 11, version: 4, payload: payload('Uno') });
+  }
+
+  for (const status of ['DRAFT', 'PUBLISHED']) {
+    it(`changes only the attempt limit without touching revisions (${status})`, () => {
+      const { adapter, http } = setup();
+      let max = 0, message = '';
+      adapter.update(1, request({ maxAttempts: 3 })).subscribe(item => max = item.maxAttempts);
+      open(http, status);
+      const sent = http.expectOne(`${evaluation}/attempts-limit`);
+      expect(sent.request.method).toBe('PUT'); expect(sent.request.body.maxAttempts).toBe(3);
+      sent.flush({ maxAttempts: 3 }); http.verify(); expect(max).toBe(3);
+
+      adapter.update(1, request({ maxAttempts: 1 })).subscribe({ error: error => message = error.error.message });
+      open(http, status);
+      http.expectOne(`${evaluation}/attempts-limit`).flush({ message: 'Ya se usaron 2 intentos.' }, { status: 409, statusText: 'Conflict' });
+      http.verify(); expect(message).toBe('Ya se usaron 2 intentos.');
+    });
+  }
+
+  it('creates the successor already edited, so a rejected change leaves no draft behind', () => {
+    const { adapter, http } = setup();
+    let failed = false;
+    adapter.update(1, request({ title: 'Otro', maxAttempts: 3 })).subscribe({ error: () => failed = true });
+    open(http, 'PUBLISHED');
+    const sent = http.expectOne(`${evaluation}/revisions/11/successor`);
+    expect(sent.request.body).toMatchObject({ expectedVersion: 4, payload: { resource: { title: 'Otro', max_attempts: 3 } } });
+    sent.flush({}, { status: 409, statusText: 'Conflict' }); http.verify(); expect(failed).toBe(true);
+  });
+
+  it('saves nothing when nothing changed and treats empty and null as equal', () => {
+    const { adapter, http } = setup();
+    let done = false;
+    adapter.update(1, request({ topic: undefined })).subscribe(() => done = true);
+    http.expectOne(`${base}/evaluation-catalog/NEW/v1/revisions?after=0`).flush({ items: [row(1, 11, { status: 'PUBLISHED' })], nextAfter: null });
+    const content = payload('Uno');
+    http.expectOne(`${evaluation}/revisions/11/content`).flush({ evaluationId: 1, revisionId: 11, version: 1,
+      payload: { ...content, resource: { ...content.resource, topic: null } } });
+    http.verify(); expect(done).toBe(true);
+  });
 });
