@@ -226,7 +226,15 @@ const UNDO_STACK_LIMIT = 80;
                 @if (snapshotUrl(); as url) {
                   <img class="closed-snapshot__img" [src]="url" alt="Captura final de la pizarra" />
                 } @else if (snapshotLoading()) {
-                  <div class="loading-state"><div class="loading-state__spinner"></div></div>
+                  <div class="loading-state">
+                    <div class="loading-state__spinner"></div>
+                    <div class="loading-state__label">Cargando captura…</div>
+                  </div>
+                } @else if (snapshotFailed()) {
+                  <p class="card-description" role="alert">La captura está guardada, pero no se pudo cargar. Inténtalo de nuevo.</p>
+                  <button type="button" class="btn btn-secondary btn-sm" (click)="loadSnapshot()">
+                    <span class="material-icons">refresh</span> Reintentar
+                  </button>
                 } @else {
                   <p class="card-description">No hay captura disponible para esta sesión.</p>
                 }
@@ -993,6 +1001,8 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
 
   readonly snapshotUrl = signal<string | null>(null);
   readonly snapshotLoading = signal<boolean>(false);
+  /** La captura existe en el servidor, pero falló su descarga. */
+  readonly snapshotFailed = signal<boolean>(false);
 
   readonly clearOpen = signal<boolean>(false);
   readonly finalizeOpen = signal<boolean>(false);
@@ -2923,11 +2933,12 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
     off.toBlob(callback, 'image/png');
   }
 
-  private loadSnapshot(): void {
+  loadSnapshot(): void {
     if (this.session()?.snapshotAvailable !== true) {
       return;
     }
     this.snapshotLoading.set(true);
+    this.snapshotFailed.set(false);
     this.whiteboardService.getSnapshot(this.sessionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (blob) => {
         this.revokeSnapshotUrl();
@@ -2937,6 +2948,7 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
       },
       error: () => {
         this.snapshotLoading.set(false);
+        this.snapshotFailed.set(true);
       },
     });
   }
@@ -3065,8 +3077,8 @@ export class TeacherWhiteboardEditorComponent implements OnInit, OnDestroy {
           this.session.update(current => current && { ...current, status: state.status });
           this.applyGlobalInteraction(enabled);
           if (state.status === 'CLOSED') {
-            this.realtime.disconnect();
-            this.loadSnapshot();
+            // La sesión en memoria es anterior al cierre y no sabe si hay captura: se vuelve a leer.
+            this.reload();
             return;
           }
         }

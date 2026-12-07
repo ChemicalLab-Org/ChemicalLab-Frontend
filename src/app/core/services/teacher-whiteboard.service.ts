@@ -2,7 +2,7 @@ import { QueryPage } from '../../shared/models/query-page.models';
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
-import { requireSnapshotImage } from '../../shared/utils/safe-file.util';
+import { requireSnapshotImage, retryWhenBusy } from '../../shared/utils/safe-file.util';
 import { environment } from '../../../environments/environment';
 import { WhiteboardViewContext } from './whiteboard-view-context';
 import {
@@ -97,7 +97,7 @@ export class TeacherWhiteboardService {
 
   /** Descarga la captura final de una sesión cerrada como imagen (blob). */
   getSnapshot(sessionId: number): Observable<Blob> {
-    return this.http.get(`${this.baseUrl}/${sessionId}/snapshot`, { responseType: 'blob' }).pipe(map(requireSnapshotImage));
+    return this.http.get(`${this.baseUrl}/${sessionId}/snapshot`, { responseType: 'blob' }).pipe(retryWhenBusy(), map(requireSnapshotImage));
   }
 
   /**
