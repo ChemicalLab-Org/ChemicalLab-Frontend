@@ -124,10 +124,18 @@ import { ApiError, WhiteboardStudentSessionResponse } from '../../../shared/mode
                     <div class="loading-state__spinner"></div>
                     <div class="loading-state__label">Cargando captura…</div>
                   </div>
+                } @else if (snapshotError()) {
+                  <div class="record-snapshot__empty" role="alert">
+                    <span class="material-icons">error_outline</span>
+                    <p>{{ snapshotError() }}</p>
+                    <button type="button" class="btn btn-secondary btn-sm" (click)="loadSnapshot()">
+                      <span class="material-icons">refresh</span> Reintentar
+                    </button>
+                  </div>
                 } @else {
                   <div class="record-snapshot__empty">
                     <span class="material-icons">image_not_supported</span>
-                    <p>{{ snapshotError() ?? 'No hay una captura final disponible para esta sesión.' }}</p>
+                    <p>No hay una captura final disponible para esta sesión.</p>
                   </div>
                 }
               </div>
@@ -200,7 +208,7 @@ export class StudentWhiteboardRecordComponent implements OnInit, OnDestroy {
     });
   }
 
-  private loadSnapshot(): void {
+  loadSnapshot(): void {
     this.snapshotLoading.set(true);
     this.snapshotError.set(null);
     this.whiteboardService.getSnapshot(this.sessionId).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
@@ -213,7 +221,7 @@ export class StudentWhiteboardRecordComponent implements OnInit, OnDestroy {
       },
       error: (err: unknown) => {
         this.snapshotLoading.set(false);
-        this.snapshotError.set(this.extractError(err, 'No se pudo cargar la captura final.'));
+        this.snapshotError.set(this.extractError(err, 'La captura está guardada, pero no se pudo cargar. Inténtalo de nuevo.'));
       },
     });
   }
